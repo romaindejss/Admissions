@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Admissions">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1F3864">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Admissions</title>
+<style>
+:root{--navy:#1F3864;--bg:#f2f4f8;--card:#fff;--line:#dde2ea;--mut:#6b7686;--ok:#2e7d32;--warn:#b26a00;--bad:#c62828}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#1c2430;font-size:15px}
+header{background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:18px}
+header small{opacity:.75}
+main{padding:12px 12px calc(84px + env(safe-area-inset-bottom));max-width:900px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;padding:8px 2px 7px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;font-family:inherit}
+nav button span{font-size:19px;line-height:1}
+nav button.on{color:var(--navy);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.grid{grid-template-columns:repeat(4,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;font-family:inherit;cursor:pointer}
+.stat b{display:block;font-size:24px;color:var(--navy)}
+.stat span{font-size:12px;color:var(--mut)}
+h2{font-size:15px;margin:16px 4px 8px;color:var(--navy)}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:#e8edf5;color:var(--navy);margin:2px 4px 0 0}
+.badge.warn{background:#fff1d6;color:var(--warn);font-weight:600}
+.badge.bad{background:#fde3e3;color:var(--bad);font-weight:600}
+.badge.ok{background:#e3f4e4;color:var(--ok)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1;min-width:120px}
+input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:inherit}
+textarea{min-height:70px}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 0}
+label.chk{display:flex;align-items:center;gap:8px;font-size:15px;color:inherit;margin:10px 0 0}
+label.chk input{width:20px;height:20px}
+.btn{border:0;background:var(--navy);color:#fff;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:#e8edf5;color:var(--navy)}
+.btn.bad{background:#fde3e3;color:var(--bad)}
+.btn.sm{padding:7px 10px;font-size:13px}
+.fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;font-size:28px;line-height:1;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:7}
+.cand{cursor:pointer}
+.cand .t{font-weight:600}
+.cand .s{color:var(--mut);font-size:12px;margin-top:2px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:700px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 4px;color:var(--navy)}
+.sheet .grp{font-size:12px;font-weight:700;color:var(--navy);text-transform:uppercase;margin:16px 0 0;letter-spacing:.04em}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;font-size:14px;max-width:90%}
+table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#e8edf5;color:var(--navy)}
+.scroll{overflow-x:auto}
+.mut{color:var(--mut);font-size:12px}
+.sign td{height:34px}
+.banner{background:#fff8e1;border:1px solid #f0d98a;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+.print-only{display:none}
+@media print{
+  header,nav,.noprint,.fab,.toast{display:none!important}
+  body{background:#fff;font-size:12px}
+  main{padding:0;max-width:none}
+  .print-only{display:block}
+  .card{border:0;padding:0}
+  th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><h1>Admissions <small id="sub"></small></h1></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ====================== DONNÉES ====================== */
+const LS='admissions-v1';
+const DEF={settings:{sites:['Site 1','Site 2','Site 3'],formations:['Formation 1','Formation 2','Formation 3','Formation 4','Formation 5','Formation 6'],voies:['Formation initiale','Apprentissage','Formation continue'],seuil:9,delai:10},cands:[]};
+const clone=o=>JSON.parse(JSON.stringify(o));
+let DB=load();
+function load(){try{const d=JSON.parse(localStorage.getItem(LS));if(d&&Array.isArray(d.cands))return{settings:Object.assign(clone(DEF.settings),d.settings||{}),cands:d.cands}}catch(e){}return clone(DEF)}
+function save(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Sauvegarde impossible : stockage plein')}}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ====================== OUTILS ====================== */
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const fmtLocal=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>fmtLocal(new Date());
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return fmtLocal(d)};
+const fr=iso=>iso?iso.split('-').reverse().join('/'):'';
+const num=v=>(v===''||v==null||isNaN(+v))?null:+v;
+const by=(a,b)=>String(a).localeCompare(String(b),'fr',{sensitivity:'base'});
+
+/* ====================== RÈGLES (identiques au tableau Excel) ====================== */
+const STATUTS=['Entretien à décider','En commission','Liste complémentaire','Attente confirmation','Inscription en cours','Inscrit – complet','Clos – désisté','Clos – non admis'];
+const ALERTES=['Fiche manquante','Fiche à contrôler','Fiche non conforme','À passer en commission','Confirmation en retard','Paiement en attente','Pièces à relancer'];
+function inComm(c){const n=num(c.note);return(n!==null&&n<=DB.settings.seuil)||!!c.vigilance||c.ficheConforme==='Non'}
+function alerte(c){
+  const t=today(),s=DB.settings;
+  if(!c.ficheRecue&&c.dateEntretien&&c.dateEntretien<=t)return'Fiche manquante';
+  if(c.ficheRecue&&!c.ficheConforme)return'Fiche à contrôler';
+  if(c.ficheConforme==='Non'||c.ficheConforme==='À corriger')return'Fiche non conforme';
+  if(inComm(c)&&(!c.decision||c.decision==='En attente commission'))return'À passer en commission';
+  if(c.decision==='Admis'&&!c.reponse&&c.dateCourrier&&t>addDays(c.dateCourrier,s.delai))return'Confirmation en retard';
+  if(c.reponse==='Confirme'&&!c.paiement)return'Paiement en attente';
+  if(c.reponse==='Confirme'&&(c.pieces==='Partiel'||c.pieces==='Non'))return'Pièces à relancer';
+  return'';
+}
+function statut(c){
+  if(!c.decision)return'Entretien à décider';
+  if(c.decision==='Non admis')return'Clos – non admis';
+  if(c.decision==='En attente commission')return'En commission';
+  if(c.decision==='Liste complémentaire')return'Liste complémentaire';
+  if(c.reponse==='Refuse')return'Clos – désisté';
+  if(c.reponse!=='Confirme')return'Attente confirmation';
+  return(c.aurion&&c.paiement&&c.dossier&&c.pieces==='Oui')?'Inscrit – complet':'Inscription en cours';
+}
+//#LOGIC-END
+
+/* ====================== CHAMPS ====================== */
+const DECISIONS=['Admis','Liste complémentaire','Non admis','En attente commission'];
+const FIELDS=[
+ {g:'Candidat'},
+ ['num','N° candidat','text'],['nom','Nom','text'],['prenom','Prénom','text'],
+ ['circuit','Circuit','select',['Parcoursup','Hors Parcoursup']],
+ ['site','Site','select','sites'],['formation','Formation','select','formations'],['voie','Voie','select','voies'],
+ {g:'Entretien'},
+ ['dateEntretien','Date entretien','date'],['ficheRecue','Fiche d\'entretien reçue','check'],
+ ['ficheConforme','Fiche conforme ?','select',['Oui','Non','À corriger']],
+ ['note','Note /20','num'],['vigilance','Point de vigilance','check'],['motifVigilance','Motif de vigilance','textarea'],
+ {g:'Décision'},
+ ['commDecision','Décision de la commission','select',['Admis','Liste complémentaire','Non admis']],['noteRetenue','Note retenue en commission','num'],
+ ['decision','Décision','select',DECISIONS],['dateCourrier','Date du courrier','date'],
+ ['reponse','Réponse du candidat','select',['Confirme','Refuse']],['dateReponse','Date de la réponse','date'],
+ ['mailInscription','Mail d\'inscription envoyé le','date'],
+ {g:'Inscription administrative'},
+ ['aurion','Espace AURION créé','check'],['paiement','Paiement reçu','check'],['dossier','Dossier déposé','check'],
+ ['pieces','Pièces conformes ?','select',['Oui','Partiel','Non']],['piecesMotifs','Pièces à relancer (motifs)','textarea'],
+ ['remarques','Remarques','textarea']
+];
+const FLIST=FIELDS.filter(Array.isArray);
+const optsOf=(o,v)=>{const a=Array.isArray(o)?o.slice():DB.settings[o].slice();if(v&&!a.includes(v))a.push(v);return a};
+
+/* ====================== ÉTAT / NAVIGATION ====================== */
+let view='home';
+let F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};
+let P={site:'',formation:'',voie:''};
+let E={site:'',formation:'',voie:'',date:'',lieu:''};
+const TABS=[['home','🏠','Accueil'],['list','👥','Candidats'],['comm','⚖️','Commission'],['peda','🎓','Péda'],['emarg','✍️','Émarg.'],['set','⚙️','Réglages']];
+function go(v){view=v;render();window.scrollTo(0,0)}
+function toast(m){const t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(m)+'</div>';clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',2800)}
+
+function render(){
+  document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
+  document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'');
+  const v={home:vHome,list:vList,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet}[view];
+  document.getElementById('main').innerHTML=v();
+  if(view==='list')renderList();
+}
+
+/* ====================== ACCUEIL ====================== */
+function vHome(){
+  const cs=DB.cands;
+  if(!cs.length)return`<div class="banner"><b>Bienvenue.</b> Aucun candidat pour l'instant. Ajoutez-en un avec le bouton + (onglet Candidats), ou importez un fichier CSV dans Réglages.<br><br><b>Données :</b> elles restent uniquement sur cet appareil (rien n'est envoyé sur internet). Pensez à exporter une sauvegarde régulièrement (Réglages).</div>
+  <button class="btn" onclick="go('list');openForm()">+ Ajouter un candidat</button>
+  <button class="btn sec" onclick="go('set')">Réglages / import</button>`;
+  const st=STATUTS.map(s=>[s,cs.filter(c=>statut(c)===s).length]);
+  const al=ALERTES.map(a=>[a,cs.filter(c=>alerte(c)===a).length]).filter(x=>x[1]);
+  const tab=(title,list)=>`<h2>${title}</h2><div class="card scroll"><table><tr><th></th><th>Cand.</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>${list.map(x=>{const r=cs.filter(c=>(title==='Par site'?c.site:c.formation)===x);return`<tr><td>${esc(x)}</td><td>${r.length}</td><td>${r.filter(c=>c.decision==='Admis').length}</td><td>${r.filter(c=>c.reponse==='Confirme').length}</td><td>${r.filter(c=>statut(c)==='Inscrit – complet').length}</td></tr>`}).join('')}</table></div>`;
+  return`<h2>À traiter</h2>${al.length?'<div class="grid">'+al.map(a=>`<button class="stat" onclick="filt('alerte','${esc(a[0])}')"><b style="color:var(--warn)">${a[1]}</b><span>${esc(a[0])}</span></button>`).join('')+'</div>':'<div class="card">Aucune alerte ✓</div>'}
+  <h2>Par statut</h2><div class="grid">${st.map(s=>`<button class="stat" onclick="filt('statut','${esc(s[0])}')"><b>${s[1]}</b><span>${esc(s[0])}</span></button>`).join('')}</div>
+  ${tab('Par site',DB.settings.sites)}${tab('Par formation',DB.settings.formations)}`;
+}
+function filt(k,v){F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};F[k]=v;go('list')}
+
+/* ====================== CANDIDATS ====================== */
+function sel(id,label,list,val,fn,key){return`<select id="${id}" onchange="${fn}('${key}',this.value)" aria-label="${label}"><option value="">${label} : tous</option>${list.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
+function vList(){
+  return`<div class="noprint"><input id="q" type="search" placeholder="Rechercher (nom, prénom, n°)" value="${esc(F.q)}" oninput="F.q=this.value;renderList()">
+  <div class="row" style="margin-top:8px">${sel('fs','Site',DB.settings.sites,F.site,'setF','site')}${sel('ff','Formation',DB.settings.formations,F.formation,'setF','formation')}${sel('fv','Voie',DB.settings.voies,F.voie,'setF','voie')}</div>
+  <div class="row" style="margin-top:8px">${sel('fst','Statut',STATUTS,F.statut,'setF','statut')}${sel('fa','Alerte',ALERTES,F.alerte,'setF','alerte')}</div></div>
+  <div id="list" style="margin-top:10px"></div><button class="btn fab" onclick="openForm()" aria-label="Ajouter">+</button>`;
+}
+function setF(k,v){F[k]=v;renderList()}
+function filtered(){
+  const q=F.q.trim().toLowerCase();
+  return DB.cands.filter(c=>(!q||(c.nom+' '+c.prenom+' '+c.num).toLowerCase().includes(q))&&(!F.site||c.site===F.site)&&(!F.formation||c.formation===F.formation)&&(!F.voie||c.voie===F.voie)&&(!F.statut||statut(c)===F.statut)&&(!F.alerte||alerte(c)===F.alerte)).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
+}
+function renderList(){
+  const r=filtered(),el=document.getElementById('list');if(!el)return;
+  el.innerHTML=(r.length?`<div class="mut" style="margin:0 4px 6px">${r.length} résultat${r.length>1?'s':''}</div>`:'<div class="card mut">Aucun candidat.</div>')+r.map(c=>{const a=alerte(c);return`<div class="card cand" onclick="openForm('${c.id}')"><div class="t">${esc((c.nom||'').toUpperCase())} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc([c.site,c.formation,c.voie].filter(Boolean).join(' · '))}</div><div><span class="badge">${esc(statut(c))}</span>${a?`<span class="badge warn">${esc(a)}</span>`:''}${inComm(c)?'<span class="badge bad">Commission</span>':''}${num(c.note)!==null?`<span class="badge ${num(c.note)<=DB.settings.seuil?'bad':'ok'}">${esc(c.note)}/20</span>`:''}</div></div>`}).join('');
+}
+
+/* ----- fiche candidat ----- */
+function fieldHTML(f,c){
+  const[k,l,t,o]=f,v=c[k]==null?'':c[k];
+  if(t==='check')return`<label class="chk"><input type="checkbox" data-k="${k}" ${v?'checked':''}> ${l}</label>`;
+  if(t==='select')return`<label>${l}<select data-k="${k}"><option value=""></option>${optsOf(o,v).map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
+  if(t==='textarea')return`<label>${l}<textarea data-k="${k}">${esc(v)}</textarea></label>`;
+  if(t==='date')return`<label>${l}<input type="date" data-k="${k}" value="${esc(v)}"></label>`;
+  if(t==='num')return`<label>${l}<input type="number" step="0.25" min="0" max="20" inputmode="decimal" data-k="${k}" value="${esc(v)}"></label>`;
+  return`<label>${l}<input type="text" data-k="${k}" value="${esc(v)}"></label>`;
+}
+function openForm(id){
+  const c=id?DB.cands.find(x=>x.id===id):{};
+  if(!c)return;
+  const html=FIELDS.map(f=>Array.isArray(f)?fieldHTML(f,c):`<div class="grp">${f.g}</div>`).join('');
+  document.getElementById('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="sheet"><h3>${id?esc((c.nom||'')+' '+(c.prenom||'')):'Nouveau candidat'}</h3>${id?`<div class="mut">${esc(statut(c))}${alerte(c)?' · '+esc(alerte(c)):''}</div>`:''}<form id="frm" onsubmit="return false">${html}</form>
+  <div class="row" style="margin-top:16px"><button class="btn" onclick="saveForm('${id||''}')">Enregistrer</button><button class="btn sec" onclick="closeModal()">Annuler</button>${id?`<button class="btn bad" onclick="delCand('${id}')">Supprimer</button>`:''}</div></div></div>`;
+}
+function closeModal(){document.getElementById('modal').innerHTML=''}
+function saveForm(id){
+  const o={};
+  document.querySelectorAll('#frm [data-k]').forEach(el=>{const k=el.dataset.k;o[k]=el.type==='checkbox'?el.checked:(el.type==='number'?(el.value===''?'':+el.value):el.value.trim())});
+  if(!o.nom&&!o.num){toast('Renseignez au moins un nom ou un n° de candidat');return}
+  if(o.note!==''&&(o.note<0||o.note>20)){toast('La note doit être entre 0 et 20');return}
+  if(o.num&&DB.cands.some(x=>x.num===o.num&&x.id!==id)&&!confirm('Ce n° de candidat existe déjà. Enregistrer quand même ?'))return;
+  if(id)Object.assign(DB.cands.find(x=>x.id===id),o);else DB.cands.push(Object.assign({id:uid()},o));
+  save();closeModal();render();toast('Enregistré');
+}
+function delCand(id){if(!confirm('Supprimer définitivement ce candidat ?'))return;DB.cands=DB.cands.filter(x=>x.id!==id);save();closeModal();render()}
+
+/* ====================== COMMISSION ====================== */
+function vComm(){
+  const r=DB.cands.filter(inComm).sort((a,b)=>by(a.nom,b.nom));
+  return`<div class="mut" style="margin:0 4px 8px">Dossiers à examiner : note ≤ ${DB.settings.seuil}/20, point de vigilance ou fiche non conforme. Choisissez la décision, puis « Appliquer » pour la reporter dans le dossier.</div>`+
+  (r.length?r.map(c=>`<div class="card"><div class="t" style="font-weight:600">${esc((c.nom||'').toUpperCase())} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="mut">${esc([c.site,c.formation,c.voie].filter(Boolean).join(' · '))}</div>
+  <div style="margin:6px 0"><span class="badge ${num(c.note)!==null&&num(c.note)<=DB.settings.seuil?'bad':''}">Note : ${esc(c.note===''||c.note==null?'—':c.note)}</span>${c.vigilance?'<span class="badge warn">Vigilance</span>':''}${c.ficheConforme==='Non'?'<span class="badge bad">Fiche non conforme</span>':''}${c.decision?`<span class="badge ok">Décision : ${esc(c.decision)}</span>`:''}</div>
+  ${c.motifVigilance?`<div class="mut">Motif : ${esc(c.motifVigilance)}</div>`:''}
+  <div class="row"><label>Décision commission<select onchange="setC('${c.id}','commDecision',this.value)"><option value=""></option>${['Admis','Liste complémentaire','Non admis'].map(x=>`<option ${c.commDecision===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Note retenue<input type="number" step="0.25" min="0" max="20" inputmode="decimal" value="${esc(c.noteRetenue)}" onchange="setC('${c.id}','noteRetenue',this.value===''?'':+this.value)"></label></div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" onclick="applyC('${c.id}')" ${c.commDecision?'':'disabled style="opacity:.4"'}>Appliquer la décision</button><button class="btn sec sm" onclick="openForm('${c.id}')">Ouvrir la fiche</button></div></div>`).join(''):'<div class="card">Aucun dossier à examiner ✓</div>')+
+  (r.length?`<button class="btn sec noprint" onclick="exportCSV(DB.cands.filter(inComm),'commission')">Exporter la liste (CSV)</button>`:'');
+}
+function setC(id,k,v){DB.cands.find(x=>x.id===id)[k]=v;save();if(k==='commDecision')render()}
+function applyC(id){const c=DB.cands.find(x=>x.id===id);if(!c.commDecision)return;c.decision=c.commDecision;save();render();toast('Décision appliquée : '+c.decision)}
+
+/* ====================== LISTE PÉDA ====================== */
+function confirmed(f){return DB.cands.filter(c=>c.reponse==='Confirme'&&(!f.site||c.site===f.site)&&(!f.formation||c.formation===f.formation)&&(!f.voie||c.voie===f.voie)).sort((a,b)=>by(a.site,b.site)||by(a.formation,b.formation)||by(a.nom,b.nom))}
+function setP(k,v){P[k]=v;render()}
+function vPeda(){
+  const r=confirmed(P);
+  return`<div class="mut" style="margin:0 4px 8px">Étudiants entrants (candidats qui ont confirmé). Filtrez puis exportez pour l'envoyer au service pédagogique.</div>
+  <div class="row noprint">${sel('ps','Site',DB.settings.sites,P.site,'setP','site')}${sel('pf','Formation',DB.settings.formations,P.formation,'setP','formation')}${sel('pv','Voie',DB.settings.voies,P.voie,'setP','voie')}</div>
+  <div class="card scroll" style="margin-top:10px"><table><tr><th>Nom</th><th>Prénom</th><th>Site</th><th>Formation</th><th>Voie</th><th>Statut du dossier</th></tr>${r.map(c=>`<tr><td>${esc((c.nom||'').toUpperCase())}</td><td>${esc(c.prenom)}</td><td>${esc(c.site)}</td><td>${esc(c.formation)}</td><td>${esc(c.voie)}</td><td>${esc(statut(c))}${c.pieces==='Partiel'||c.pieces==='Non'?' · pièces à compléter':''}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Aucun candidat confirmé.</td></tr>'}</table></div>
+  <div class="row noprint"><button class="btn" onclick="exportCSV(confirmed(P),'liste-peda')">Exporter (CSV)</button><button class="btn sec" onclick="copyPeda()">Copier</button><button class="btn sec" onclick="window.print()">Imprimer</button></div>`;
+}
+function copyPeda(){const t=confirmed(P).map(c=>[(c.nom||'').toUpperCase(),c.prenom,c.site,c.formation,c.voie,statut(c)].join('\t')).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Liste copiée'),()=>toast('Copie impossible : utilisez Exporter'))}
+
+/* ====================== ÉMARGEMENT ====================== */
+function setE(k,v){E[k]=v;render()}
+function vEmarg(){
+  const r=confirmed(E),title=[E.site,E.formation,E.voie].filter(Boolean).join(' · ')||'Toutes formations';
+  return`<div class="noprint"><div class="row">${sel('es','Site',DB.settings.sites,E.site,'setE','site')}${sel('ef','Formation',DB.settings.formations,E.formation,'setE','formation')}${sel('ev','Voie',DB.settings.voies,E.voie,'setE','voie')}</div>
+  <div class="row"><label>Date de pré-rentrée<input type="date" value="${esc(E.date)}" onchange="E.date=this.value;render()"></label><label>Lieu<input type="text" value="${esc(E.lieu)}" onchange="E.lieu=this.value;render()"></label></div>
+  <button class="btn" style="margin:10px 0" onclick="window.print()">Imprimer la feuille</button></div>
+  <div class="card"><h3 style="margin:0 0 4px;color:var(--navy)">Feuille d'émargement – pré-rentrée</h3><div>${esc(title)}</div><div class="mut" style="margin-bottom:8px">${E.date?'Date : '+fr(E.date):''}${E.lieu?' · Lieu : '+esc(E.lieu):''} · Effectif attendu : ${r.length}</div>
+  <div class="scroll"><table class="sign"><tr><th style="width:30px">N°</th><th>Nom</th><th>Prénom</th>${E.formation?'':'<th>Formation</th>'}<th style="width:28%">Signature</th></tr>${r.map((c,i)=>`<tr><td>${i+1}</td><td>${esc((c.nom||'').toUpperCase())}</td><td>${esc(c.prenom)}</td>${E.formation?'':`<td>${esc(c.formation)}</td>`}<td></td></tr>`).join('')||'<tr><td colspan="5" class="mut">Aucun candidat confirmé pour cette sélection.</td></tr>'}</table></div></div>`;
+}
+
+/* ====================== RÉGLAGES / IMPORT-EXPORT ====================== */
+function vSet(){
+  const s=DB.settings;
+  return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées uniquement dans ce navigateur, sur cet appareil. Rien n'est envoyé sur internet. N'enregistrez que ce qui est nécessaire à l'admission et exportez régulièrement une sauvegarde : vider les données du navigateur efface tout.</div>
+  <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
+  <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
+  <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
+  <h2>Import / export</h2><div class="card">
+  <button class="btn sec" onclick="exportCSV(DB.cands,'candidats')">Exporter tous les candidats (CSV Excel)</button>
+  <label>Importer un CSV (mêmes colonnes que l'export ; rapprochement sur le N° candidat)<input type="file" accept=".csv,text/csv" onchange="importCSV(this)"></label>
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+  <button class="btn sec" onclick="backup()">Sauvegarde complète (JSON)</button>
+  <label>Restaurer une sauvegarde (remplace toutes les données)<input type="file" accept=".json,application/json" onchange="restore(this)"></label></div>
+  <h2>Zone sensible</h2><div class="card"><button class="btn bad" onclick="wipe()">Supprimer tous les candidats</button></div>
+  <div class="mut" style="text-align:center;margin-top:14px">Admissions · v1</div>`;
+}
+function saveSet(){
+  const lines=id=>document.getElementById(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+  const s=DB.settings;s.sites=lines('sSites');s.formations=lines('sForm');s.voies=lines('sVoies');
+  const se=parseFloat(document.getElementById('sSeuil').value),de=parseInt(document.getElementById('sDelai').value,10);
+  if(!isNaN(se))s.seuil=se;if(!isNaN(de))s.delai=de;
+  save();render();toast('Réglages enregistrés');
+}
+function csvCell(v){let s=v==null?'':String(v);if(/^[=+\-@]/.test(s))s="'"+s;return /[";\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function download(name,type,text){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function exportCSV(list,name){
+  const head=FLIST.map(f=>f[1]).concat(['Commission ?','Statut','Alerte']);
+  const rows=list.map(c=>FLIST.map(f=>{const v=c[f[0]];return f[2]==='check'?(v?'Oui':'Non'):(f[2]==='date'?v:v)}).concat([inComm(c)?'Oui':'Non',statut(c),alerte(c)]));
+  download(name+'-'+today()+'.csv','text/csv;charset=utf-8','﻿'+[head].concat(rows).map(r=>r.map(csvCell).join(';')).join('\r\n'));
+}
+function parseCSV(t){
+  t=t.replace(/^﻿/,'');const first=t.split(/\r?\n/)[0]||'';const d=first.split(';').length>=first.split(',').length?';':',';
+  const rows=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch==='"')q=true;else if(ch===d){r.push(f);f=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';rows.push(r);r=[]}else f+=ch}
+  if(f!==''||r.length){r.push(f);rows.push(r)}
+  return rows.filter(x=>x.some(y=>y!==''));
+}
+function normDate(v){v=(v||'').trim();let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return m[3]+'-'+pad(+m[2])+'-'+pad(+m[1]);m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
+function importCSV(inp){
+  const file=inp.files[0];if(!file)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const rows=parseCSV(rd.result);if(rows.length<2){toast('Fichier vide ou illisible');return}
+    const head=rows[0].map(h=>h.trim().toLowerCase());
+    const map=FLIST.map(f=>[f,head.indexOf(f[1].toLowerCase())]).filter(x=>x[1]>=0);
+    if(!map.length){toast('Colonnes non reconnues : utilisez le CSV exporté par l\'appli');return}
+    let add=0,upd=0;
+    rows.slice(1).forEach(r=>{
+      const o={};map.forEach(([f,i])=>{let v=(r[i]||'').trim().replace(/^'(?=[=+\-@])/,'');
+        if(f[2]==='check')v=/^(oui|1|true|x|vrai)$/i.test(v);else if(f[2]==='date')v=normDate(v);else if(f[2]==='num')v=v===''?'':parseFloat(v.replace(',','.'));
+        o[f[0]]=(typeof v==='number'&&isNaN(v))?'':v});
+      if(!o.nom&&!o.num)return;
+      const ex=o.num?DB.cands.find(c=>c.num===o.num):null;
+      if(ex){Object.assign(ex,o);upd++}else{DB.cands.push(Object.assign({id:uid()},o));add++}
+    });
+    ['site','formation','voie'].forEach(k=>{const key=k==='site'?'sites':k==='formation'?'formations':'voies';DB.cands.forEach(c=>{if(c[k]&&!DB.settings[key].includes(c[k]))DB.settings[key].push(c[k])})});
+    save();render();toast(add+' ajouté(s), '+upd+' mis à jour');inp.value='';
+  };
+  rd.readAsText(file,'utf-8');
+}
+function backup(){download('admissions-sauvegarde-'+today()+'.json','application/json',JSON.stringify(DB,null,1))}
+function restore(inp){
+  const file=inp.files[0];if(!file)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+d.cands.length+' candidats) ?')){inp.value='';return}DB={settings:Object.assign(clone(DEF.settings),d.settings||{}),cands:d.cands};save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
+  rd.readAsText(file,'utf-8');
+}
+function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
+
+/* ====================== DÉMARRAGE ====================== */
+render();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+</script>
+</body>
+</html>
