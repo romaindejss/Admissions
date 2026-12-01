@@ -59,6 +59,9 @@ table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
 th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{background:#e8edf5;color:var(--navy)}
 .scroll{overflow-x:auto}
+.sheet table{font-size:12px}
+.sheet th,.sheet td{padding:5px 6px}
+.sheet td select{padding:6px 4px;font-size:13px}
 .mut{color:var(--mut);font-size:12px}
 .sign td{height:34px}
 .banner{background:#fff8e1;border:1px solid #f0d98a;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px}
@@ -133,7 +136,7 @@ const FIELDS=[
  {g:'Candidat'},
  ['num','N° candidat','text'],['nom','Nom','text'],['prenom','Prénom','text'],
  ['circuit','Circuit','select',['Parcoursup','Hors Parcoursup']],
- ['site','Site','select','sites'],['formation','Formation','select','formations'],['voie','Voie','select','voies'],
+ ['site','Site','select','sites'],['formation','Formation','select','formations'],['voie','Voie','select','voies'],['groupe','Groupe Parcoursup (code)','text'],
  {g:'Entretien'},
  ['dateEntretien','Date entretien','date'],['ficheRecue','Fiche d\'entretien reçue','check'],
  ['ficheConforme','Fiche conforme ?','select',['Oui','Non','À corriger']],
@@ -154,6 +157,7 @@ const optsOf=(o,v)=>{const a=Array.isArray(o)?o.slice():DB.settings[o].slice();i
 /* ====================== ÉTAT / NAVIGATION ====================== */
 let view='home';
 let F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};
+let LIM=150;
 let P={site:'',formation:'',voie:''};
 let E={site:'',formation:'',voie:'',date:'',lieu:''};
 const TABS=[['home','🏠','Accueil'],['list','👥','Candidats'],['comm','⚖️','Commission'],['peda','🎓','Péda'],['emarg','✍️','Émarg.'],['set','⚙️','Réglages']];
@@ -173,7 +177,7 @@ function vHome(){
   const cs=DB.cands;
   if(!cs.length)return`<div class="banner"><b>Bienvenue.</b> Aucun candidat pour l'instant. Ajoutez-en un avec le bouton + (onglet Candidats), ou importez un fichier CSV dans Réglages.<br><br><b>Données :</b> elles restent uniquement sur cet appareil (rien n'est envoyé sur internet). Pensez à exporter une sauvegarde régulièrement (Réglages).</div>
   <button class="btn" onclick="go('list');openForm()">+ Ajouter un candidat</button>
-  <button class="btn sec" onclick="go('set')">Réglages / import</button>`;
+  <button class="btn sec" onclick="go('set')">Importer l'export Parcoursup / un CSV</button>`;
   const st=STATUTS.map(s=>[s,cs.filter(c=>statut(c)===s).length]);
   const al=ALERTES.map(a=>[a,cs.filter(c=>alerte(c)===a).length]).filter(x=>x[1]);
   const tab=(title,list)=>`<h2>${title}</h2><div class="card scroll"><table><tr><th></th><th>Cand.</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>${list.map(x=>{const r=cs.filter(c=>(title==='Par site'?c.site:c.formation)===x);return`<tr><td>${esc(x)}</td><td>${r.length}</td><td>${r.filter(c=>c.decision==='Admis').length}</td><td>${r.filter(c=>c.reponse==='Confirme').length}</td><td>${r.filter(c=>statut(c)==='Inscrit – complet').length}</td></tr>`}).join('')}</table></div>`;
@@ -181,24 +185,25 @@ function vHome(){
   <h2>Par statut</h2><div class="grid">${st.map(s=>`<button class="stat" onclick="filt('statut','${esc(s[0])}')"><b>${s[1]}</b><span>${esc(s[0])}</span></button>`).join('')}</div>
   ${tab('Par site',DB.settings.sites)}${tab('Par formation',DB.settings.formations)}`;
 }
-function filt(k,v){F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};F[k]=v;go('list')}
+function filt(k,v){F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};F[k]=v;LIM=150;go('list')}
 
 /* ====================== CANDIDATS ====================== */
 function sel(id,label,list,val,fn,key){return`<select id="${id}" onchange="${fn}('${key}',this.value)" aria-label="${label}"><option value="">${label} : tous</option>${list.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
 function vList(){
-  return`<div class="noprint"><input id="q" type="search" placeholder="Rechercher (nom, prénom, n°)" value="${esc(F.q)}" oninput="F.q=this.value;renderList()">
+  return`<div class="noprint"><input id="q" type="search" placeholder="Rechercher (nom, prénom, n°)" value="${esc(F.q)}" oninput="F.q=this.value;LIM=150;renderList()">
   <div class="row" style="margin-top:8px">${sel('fs','Site',DB.settings.sites,F.site,'setF','site')}${sel('ff','Formation',DB.settings.formations,F.formation,'setF','formation')}${sel('fv','Voie',DB.settings.voies,F.voie,'setF','voie')}</div>
   <div class="row" style="margin-top:8px">${sel('fst','Statut',STATUTS,F.statut,'setF','statut')}${sel('fa','Alerte',ALERTES,F.alerte,'setF','alerte')}</div></div>
   <div id="list" style="margin-top:10px"></div><button class="btn fab" onclick="openForm()" aria-label="Ajouter">+</button>`;
 }
-function setF(k,v){F[k]=v;renderList()}
+function setF(k,v){F[k]=v;LIM=150;renderList()}
 function filtered(){
   const q=F.q.trim().toLowerCase();
   return DB.cands.filter(c=>(!q||(c.nom+' '+c.prenom+' '+c.num).toLowerCase().includes(q))&&(!F.site||c.site===F.site)&&(!F.formation||c.formation===F.formation)&&(!F.voie||c.voie===F.voie)&&(!F.statut||statut(c)===F.statut)&&(!F.alerte||alerte(c)===F.alerte)).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
 }
 function renderList(){
   const r=filtered(),el=document.getElementById('list');if(!el)return;
-  el.innerHTML=(r.length?`<div class="mut" style="margin:0 4px 6px">${r.length} résultat${r.length>1?'s':''}</div>`:'<div class="card mut">Aucun candidat.</div>')+r.map(c=>{const a=alerte(c);return`<div class="card cand" onclick="openForm('${c.id}')"><div class="t">${esc((c.nom||'').toUpperCase())} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc([c.site,c.formation,c.voie].filter(Boolean).join(' · '))}</div><div><span class="badge">${esc(statut(c))}</span>${a?`<span class="badge warn">${esc(a)}</span>`:''}${inComm(c)?'<span class="badge bad">Commission</span>':''}${num(c.note)!==null?`<span class="badge ${num(c.note)<=DB.settings.seuil?'bad':'ok'}">${esc(c.note)}/20</span>`:''}</div></div>`}).join('');
+  const shown=r.slice(0,LIM);
+  el.innerHTML=(r.length?`<div class="mut" style="margin:0 4px 6px">${r.length} résultat${r.length>1?'s':''}${r.length>LIM?' · '+LIM+' affichés':''}</div>`:'<div class="card mut">Aucun candidat.</div>')+shown.map(c=>{const a=alerte(c);return`<div class="card cand" onclick="openForm('${c.id}')"><div class="t">${esc((c.nom||'').toUpperCase())} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc([c.site,c.formation,c.voie].filter(Boolean).join(' · '))}</div><div><span class="badge">${esc(statut(c))}</span>${a?`<span class="badge warn">${esc(a)}</span>`:''}${inComm(c)?'<span class="badge bad">Commission</span>':''}${num(c.note)!==null?`<span class="badge ${num(c.note)<=DB.settings.seuil?'bad':'ok'}">${esc(c.note)}/20</span>`:''}</div></div>`}).join('')+(r.length>LIM?`<button class="btn sec" style="width:100%" onclick="LIM+=150;renderList()">Afficher plus</button>`:'');
 }
 
 /* ----- fiche candidat ----- */
@@ -275,6 +280,8 @@ function vSet(){
   <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
   <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
   <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
+  <h2>Import Parcoursup</h2><div class="card"><div class="mut">Choisissez l'export Excel de Parcoursup (.xlsx). Seuls n° de candidat, nom, prénom, formation et voie sont conservés ; les candidats déjà présents ne sont pas écrasés.</div>
+  <label>Fichier Parcoursup (.xlsx)<input type="file" accept=".xlsx" onchange="psImport(this)"></label></div>
   <h2>Import / export</h2><div class="card">
   <button class="btn sec" onclick="exportCSV(DB.cands,'candidats')">Exporter tous les candidats (CSV Excel)</button>
   <label>Importer un CSV (mêmes colonnes que l'export ; rapprochement sur le N° candidat)<input type="file" accept=".csv,text/csv" onchange="importCSV(this)"></label>
@@ -323,7 +330,7 @@ function importCSV(inp){
         if(f[2]==='check')v=/^(oui|1|true|x|vrai)$/i.test(v);else if(f[2]==='date')v=normDate(v);else if(f[2]==='num')v=v===''?'':parseFloat(v.replace(',','.'));
         o[f[0]]=(typeof v==='number'&&isNaN(v))?'':v});
       if(!o.nom&&!o.num)return;
-      const ex=o.num?DB.cands.find(c=>c.num===o.num):null;
+      const ex=o.num?DB.cands.find(c=>c.num===o.num&&('formation' in o?(c.formation||'')===o.formation&&(c.voie||'')===(o.voie||''):true)&&('groupe' in o?(c.groupe||'')===o.groupe:true)):null;
       if(ex){Object.assign(ex,o);upd++}else{DB.cands.push(Object.assign({id:uid()},o));add++}
     });
     ['site','formation','voie'].forEach(k=>{const key=k==='site'?'sites':k==='formation'?'formations':'voies';DB.cands.forEach(c=>{if(c[k]&&!DB.settings[key].includes(c[k]))DB.settings[key].push(c[k])})});
@@ -339,6 +346,134 @@ function restore(inp){
   rd.readAsText(file,'utf-8');
 }
 function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
+
+
+/* ====================== IMPORT EXPORT PARCOURSUP (.xlsx, lecture en flux) ====================== */
+const norm=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/œ/g,'oe').replace(/[’']/g,"'").replace(/\s+/g,' ').trim();
+const PS_COLS={num:'candidat - code',nom:'candidat - nom',prenom:'candidat - prenom',form:"formation d'inscription - libelle",gcode:'voeux - groupe - code',glib:'voeux - groupe - libelle'};
+const unx=s=>String(s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&amp;/g,'&');
+const attr=(tag,n)=>{const m=tag.match(new RegExp('(?:^|[\\s<])'+n+'="([^"]*)"'));return m?m[1]:''};
+async function zipEntries(file){
+  const size=file.size,tail=new Uint8Array(await file.slice(Math.max(0,size-66000),size).arrayBuffer());
+  let p=-1;for(let i=tail.length-22;i>=0;i--){if(tail[i]===0x50&&tail[i+1]===0x4b&&tail[i+2]===5&&tail[i+3]===6){p=i;break}}
+  if(p<0)throw new Error('ce fichier n\'est pas un .xlsx valide');
+  const dv=new DataView(tail.buffer,tail.byteOffset,tail.byteLength),total=dv.getUint16(p+10,true),cdSize=dv.getUint32(p+12,true),cdOff=dv.getUint32(p+16,true);
+  if(cdOff===0xFFFFFFFF)throw new Error('fichier trop volumineux (zip64)');
+  const cd=new Uint8Array(await file.slice(cdOff,cdOff+cdSize).arrayBuffer()),d2=new DataView(cd.buffer),td=new TextDecoder(),ents={};let o=0;
+  for(let i=0;i<total;i++){
+    if(d2.getUint32(o,true)!==0x02014b50)break;
+    const method=d2.getUint16(o+10,true),csize=d2.getUint32(o+20,true),nl=d2.getUint16(o+28,true),el=d2.getUint16(o+30,true),cl=d2.getUint16(o+32,true),lho=d2.getUint32(o+42,true);
+    ents[td.decode(cd.subarray(o+46,o+46+nl))]={method,csize,lho};o+=46+nl+el+cl;
+  }
+  return ents;
+}
+async function* chunks(file,ent){
+  const h=new DataView(await file.slice(ent.lho,ent.lho+30).arrayBuffer()),start=ent.lho+30+h.getUint16(26,true)+h.getUint16(28,true);
+  let st=file.slice(start,start+ent.csize).stream();
+  if(ent.method===8)st=st.pipeThrough(new DecompressionStream('deflate-raw'));
+  const rd=st.getReader(),td=new TextDecoder();
+  try{for(;;){const r=await rd.read();if(r.done)break;yield td.decode(r.value,{stream:true})}}finally{try{rd.cancel()}catch(e){}}
+}
+async function readText(file,ent){if(!ent)return'';let t='';for await(const c of chunks(file,ent))t+=c;return t}
+const CELL=/<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+function cellVal(attrs,body){
+  if(body==null)return null;
+  const t=(attrs.match(/ t="(\w+)"/)||[])[1];
+  if(t==='inlineStr'){const m=body.match(/<t[^>]*>([\s\S]*?)<\/t>/);return m?{v:unx(m[1])}:null}
+  const m=body.match(/<v>([\s\S]*?)<\/v>/);if(!m)return null;
+  return t==='s'?{s:+m[1]}:{v:unx(m[1])};
+}
+async function scanSheet(file,ent,onCell){
+  let buf='',m;
+  for await(const ch of chunks(file,ent)){
+    buf+=ch;const cut=buf.lastIndexOf('<c ');if(cut<=0)continue;
+    const part=buf.slice(0,cut);buf=buf.slice(cut);CELL.lastIndex=0;
+    while((m=CELL.exec(part))){if(onCell(m[1],+m[2],m[3],m[4])===false)return}
+  }
+  CELL.lastIndex=0;while((m=CELL.exec(buf))){if(onCell(m[1],+m[2],m[3],m[4])===false)return}
+}
+async function sharedStrings(file,ents,need){
+  const out=new Map(),ent=ents['xl/sharedStrings.xml'];if(!need.size||!ent)return out;
+  let maxI=0;need.forEach(i=>{if(i>maxI)maxI=i});
+  let buf='',idx=0;
+  for await(const ch of chunks(file,ent)){
+    buf+=ch;let pos=0,i;
+    while((i=buf.indexOf('</si>',pos))>=0){
+      if(need.has(idx)){const item=buf.slice(pos,i).replace(/<rPh[\s\S]*?<\/rPh>/g,'');out.set(idx,unx([...item.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(x=>x[1]).join('')))}
+      idx++;pos=i+5;if(idx>maxI)return out;
+    }
+    buf=buf.slice(pos);
+  }
+  return out;
+}
+function busy(msg){document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet" style="text-align:center"><h3>Import Parcoursup</h3><p id="busyMsg">${esc(msg)}</p><p class="mut">Ne fermez pas la page. Un gros fichier peut prendre une à deux minutes.</p></div></div>`}
+function busyMsg(m){const e=document.getElementById('busyMsg');if(e)e.textContent=m}
+let PS=null;
+async function psImport(inp){
+  const file=inp.files[0];inp.value='';if(!file)return;
+  if(typeof DecompressionStream==='undefined'){toast('Navigateur trop ancien pour lire un .xlsx : enregistrez la feuille en CSV');return}
+  try{
+    busy('Lecture de la structure du fichier…');
+    const ents=await zipEntries(file);
+    if(!ents['xl/workbook.xml'])throw new Error('ce fichier n\'est pas un classeur Excel (.xlsx)');
+    const wbx=await readText(file,ents['xl/workbook.xml']),rels=await readText(file,ents['xl/_rels/workbook.xml.rels']),relMap={};
+    [...rels.matchAll(/<Relationship\b[^>]*>/g)].forEach(m=>{relMap[attr(m[0],'Id')]=attr(m[0],'Target')});
+    const sheets=[...wbx.matchAll(/<sheet\b[^>]*>/g)].map(m=>{let tg=relMap[attr(m[0],'r:id')]||'';tg=tg.startsWith('/')?tg.slice(1):'xl/'+tg;return{name:unx(attr(m[0],'name')),path:tg,hdr:{}}}).filter(s=>ents[s.path]);
+    busy('Recherche des colonnes…');
+    const need=new Set();
+    for(const s of sheets){await scanSheet(file,ents[s.path],(col,row,at,body)=>{if(row>1)return false;const v=cellVal(at,body);if(!v)return;s.hdr[col]=v;if(v.s!=null)need.add(v.s)})}
+    const ss=await sharedStrings(file,ents,need);
+    sheets.forEach(s=>{s.map={};for(const col in s.hdr){const h=s.hdr[col],name=norm(h.s!=null?ss.get(h.s):h.v);for(const k in PS_COLS)if(name===PS_COLS[k]&&!s.map[k])s.map[k]=col}s.ok=['num','nom','prenom','form'].every(k=>s.map[k])});
+    const ok=sheets.filter(s=>s.ok);
+    if(!ok.length)throw new Error("colonnes introuvables (attendues : Candidat - Code, Candidat - Nom, Candidat - Prénom, Formation d'inscription - Libellé)");
+    PS={file,ents,sheets:ok,cur:0};
+    await psScan();
+  }catch(e){closeModal();console.error(e);toast('Import impossible : '+(e.message||e))}
+}
+async function psScan(){
+  try{
+    const s=PS.sheets[PS.cur];busy('Lecture de la feuille « '+s.name+' »…');
+    const colKey={};for(const k in s.map)colKey[s.map[k]]=k;
+    const rows=new Map(),need=new Set();
+    await scanSheet(PS.file,PS.ents[s.path],(col,row,at,body)=>{
+      const k=colKey[col];if(!k||row<2)return;const v=cellVal(at,body);if(!v)return;
+      let o=rows.get(row);if(!o){o={};rows.set(row,o)}o[k]=v;if(v.s!=null)need.add(v.s);
+      if(row%500===0&&o.__p!==1){o.__p=1;busyMsg('Lecture… ligne '+row)}
+    });
+    busyMsg('Lecture des textes…');
+    const ss=await sharedStrings(PS.file,PS.ents,need),val=v=>v==null?'':String(v.s!=null?(ss.get(v.s)||''):v.v).trim();
+    const recs=[];let skipped=0;
+    rows.forEach(o=>{const num=val(o.num);if(!num){skipped++;return}recs.push({num,nom:val(o.nom),prenom:val(o.prenom),form:val(o.form),gcode:o.gcode?val(o.gcode):'',glib:o.glib?val(o.glib):''})});
+    if(!recs.length)throw new Error('aucun candidat trouvé dans cette feuille');
+    PS.recs=recs;PS.skipped=skipped;psPreview();
+  }catch(e){closeModal();console.error(e);toast('Import impossible : '+(e.message||e))}
+}
+const formOf=f=>f.replace(/\s*[-–]\s*en apprentissage\s*$/i,'').trim();
+function voieOf(f){const v=DB.settings.voies;return /apprentissage/i.test(f)?(v.find(x=>/apprentissage/i.test(x))||'Apprentissage'):(v.find(x=>/initiale/i.test(x))||'Formation initiale')}
+function psGroups(){const m=new Map();PS.recs.forEach(r=>{const k=r.gcode||r.form;let g=m.get(k);if(!g){g={key:k,form:r.form,gcode:r.gcode,n:0};m.set(k,g)}g.n++});return[...m.values()].sort((a,b)=>by(a.form,b.form)||by(a.gcode,b.gcode))}
+function psPreview(){
+  const s=PS.sheets[PS.cur],gs=psGroups(),sites=DB.settings.sites,saved=DB.settings.groupSites||{};
+  const nums=new Set(PS.recs.map(r=>r.num)),known=new Set(DB.cands.map(c=>c.num+'|'+c.formation+'|'+c.voie+'|'+(c.groupe||'')));
+  let fresh=0;PS.recs.forEach(r=>{const k=r.num+'|'+formOf(r.form)+'|'+voieOf(r.form)+'|'+r.gcode;if(!known.has(k)){known.add(k);fresh++}});
+  PS.groups=gs;
+  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Import Parcoursup</h3>
+  <div class="mut">Feuille : ${PS.sheets.length>1?`<select style="width:auto" onchange="PS.cur=+this.value;psScan()">${PS.sheets.map((x,i)=>`<option value="${i}" ${i===PS.cur?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:esc(s.name)}</div>
+  <div class="card" style="margin-top:8px"><b>${PS.recs.length}</b> vœux · <b>${nums.size}</b> candidats distincts<br><span class="mut">${fresh} nouveau(x) · ${PS.recs.length-fresh} déjà présent(s), non écrasés${PS.skipped?' · '+PS.skipped+' ligne(s) sans n° ignorée(s)':''}</span></div>
+  <div class="mut" style="margin-bottom:6px">Un candidat qui a demandé plusieurs formations apparaît une fois par formation. Seuls n° de candidat, nom, prénom, formation et voie sont copiés. Indiquez le site de chaque groupe (modifiable ensuite).</div>
+  <div class="scroll"><table><tr><th>Formation</th><th>Voie</th><th>Groupe</th><th>Vœux</th><th>Site</th></tr>${gs.map((g,i)=>`<tr><td>${esc(formOf(g.form))}</td><td>${esc(voieOf(g.form))}</td><td>${esc(g.gcode)}</td><td>${g.n}</td><td><select id="gs${i}" style="min-width:80px"><option value="">—</option>${sites.map(x=>`<option ${saved[g.key]===x?'selected':''}>${esc(x)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="psApply()">Importer ${fresh} vœu${fresh>1?'x':''}</button><button class="btn sec" onclick="PS=null;closeModal()">Annuler</button></div></div></div>`;
+}
+function psApply(){
+  const S=DB.settings,siteBy={};S.groupSites=S.groupSites||{};
+  PS.groups.forEach((g,i)=>{const v=document.getElementById('gs'+i).value;siteBy[g.key]=v;S.groupSites[g.key]=v});
+  const forms=[...new Set(PS.recs.map(r=>formOf(r.form)).filter(Boolean))].sort(by);
+  if(S.formations.every(x=>/^Formation \d+$/.test(x)))S.formations=forms;else forms.forEach(f=>{if(!S.formations.includes(f))S.formations.push(f)});
+  const known=new Set(DB.cands.map(c=>c.num+'|'+c.formation+'|'+c.voie+'|'+(c.groupe||'')));let add=0,dup=0;
+  PS.recs.forEach(r=>{const f=formOf(r.form),v=voieOf(r.form),k=r.num+'|'+f+'|'+v+'|'+r.gcode;
+    if(known.has(k)){dup++;return}known.add(k);if(!S.voies.includes(v))S.voies.push(v);
+    DB.cands.push({id:uid(),num:r.num,nom:r.nom,prenom:r.prenom,circuit:'Parcoursup',site:siteBy[r.gcode||r.form]||'',formation:f,voie:v,groupe:r.gcode});add++});
+  PS=null;save();closeModal();render();toast(add+' vœux importés'+(dup?', '+dup+' déjà présents':''));
+}
 
 /* ====================== DÉMARRAGE ====================== */
 render();
