@@ -87,10 +87,14 @@ th{background:#e8edf5;color:var(--navy)}
 'use strict';
 /* ====================== DONNÉES ====================== */
 const LS='admissions-v1';
-const DEF={settings:{sites:['Site 1','Site 2','Site 3'],formations:['Formation 1','Formation 2','Formation 3','Formation 4','Formation 5','Formation 6'],voies:['Formation initiale','Apprentissage','Formation continue'],seuil:9,delai:10},cands:[]};
+const DEF={settings:{sites:['Site de Montrouge (92)','Site de Neuilly-sur-Marne (93)','Site de Meaux (77)'],formations:['D.E Assistant de Service Social','D.E Educateur de Jeunes Enfants','D.E Educateur Spécialisé','D.E Moniteur Educateur (ME)','D.E Conseiller en Economie Sociale Familiale (CESF)','D.E Accompagnant Educatif et Social (AES)'],voies:['Formation initiale','Apprentissage','Formation continue'],seuil:9,delai:10,groupSites:{'175367':'Site de Meaux (77)','158577':'Site de Neuilly-sur-Marne (93)','174164':'Site de Neuilly-sur-Marne (93)'}},cands:[]};
 const clone=o=>JSON.parse(JSON.stringify(o));
 let DB=load();
-function load(){try{const d=JSON.parse(localStorage.getItem(LS));if(d&&Array.isArray(d.cands))return{settings:Object.assign(clone(DEF.settings),d.settings||{}),cands:d.cands}}catch(e){}return clone(DEF)}
+function load(){try{const d=JSON.parse(localStorage.getItem(LS));if(d&&Array.isArray(d.cands))return{settings:migrate(d.settings||{}),cands:d.cands}}catch(e){}return clone(DEF)}
+function migrate(o){const st=Object.assign(clone(DEF.settings),o);
+  if((o.sites||[]).every(x=>/^Site \d+$/.test(x)))st.sites=clone(DEF.settings.sites);
+  if((o.formations||[]).every(x=>/^Formation \d+$/.test(x)||DEF.settings.formations.includes(x)))st.formations=clone(DEF.settings.formations);
+  st.groupSites=Object.assign({},DEF.settings.groupSites,o.groupSites||{});return st}
 function save(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Sauvegarde impossible : stockage plein')}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
@@ -343,7 +347,7 @@ function backup(){download('admissions-sauvegarde-'+today()+'.json','application
 function restore(inp){
   const file=inp.files[0];if(!file)return;
   const rd=new FileReader();
-  rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+d.cands.length+' candidats) ?')){inp.value='';return}DB={settings:Object.assign(clone(DEF.settings),d.settings||{}),cands:d.cands};save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
+  rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+d.cands.length+' candidats) ?')){inp.value='';return}DB={settings:migrate(d.settings||{}),cands:d.cands};save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
   rd.readAsText(file,'utf-8');
 }
 function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
@@ -351,7 +355,7 @@ function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter u
 
 /* ====================== IMPORT EXPORT PARCOURSUP (.xlsx, lecture en flux) ====================== */
 const norm=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/œ/g,'oe').replace(/[’']/g,"'").replace(/\s+/g,' ').trim();
-const PS_COLS={num:'candidat - code',nom:'candidat - nom',prenom:'candidat - prenom',form:"formation d'inscription - libelle",gcode:'voeux - groupe - code',glib:'voeux - groupe - libelle'};
+const PS_COLS={num:'candidat - code',nom:'candidat - nom',prenom:'candidat - prenom',form:"formation d'inscription - libelle",fcode:"formation d'inscription - code",gcode:'voeux - groupe - code',glib:'voeux - groupe - libelle'};
 const unx=s=>String(s).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&amp;/g,'&');
 const attr=(tag,n)=>{const m=tag.match(new RegExp('(?:^|[\\s<])'+n+'="([^"]*)"'));return m?m[1]:''};
 async function zipEntries(file){
@@ -392,6 +396,20 @@ async function scanSheet(file,ent,onCell){
     while((m=CELL.exec(part))){if(onCell(m[1],+m[2],m[3],m[4])===false)return}
   }
   CELL.lastIndex=0;while((m=CELL.exec(buf))){if(onCell(m[1],+m[2],m[3],m[4])===false)return}
+}
+async function siteStrings(file,ents){
+  const out=new Map(),ent=ents['xl/sharedStrings.xml'];if(!ent)return out;
+  let buf='',idx=0;
+  for await(const ch of chunks(file,ent)){
+    buf+=ch;let pos=0,i;
+    while((i=buf.indexOf('</si>',pos))>=0){
+      const item=buf.slice(pos,i);
+      if(item.includes('Site de ')){const t=unx([...item.replace(/<rPh[\s\S]*?<\/rPh>/g,'').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(x=>x[1]).join('')).trim();if(/^Site de .+\(\d{2,3}\)$/.test(t))out.set(idx,t)}
+      idx++;pos=i+5;
+    }
+    buf=buf.slice(pos);
+  }
+  return out;
 }
 async function sharedStrings(file,ents,need){
   const out=new Map(),ent=ents['xl/sharedStrings.xml'];if(!need.size||!ent)return out;
@@ -436,22 +454,27 @@ async function psScan(){
     const s=PS.sheets[PS.cur];busy('Lecture de la feuille « '+s.name+' »…');
     const colKey={};for(const k in s.map)colKey[s.map[k]]=k;
     const rows=new Map(),need=new Set();
+    busyMsg('Recherche des sites…');
+    const siteMap=await siteStrings(PS.file,PS.ents);
+    busyMsg('Lecture de la feuille « '+s.name+' »…');
     await scanSheet(PS.file,PS.ents[s.path],(col,row,at,body)=>{
-      const k=colKey[col];if(!k||row<2)return;const v=cellVal(at,body);if(!v)return;
+      const k=colKey[col];
+      if(!k){if(row>1&&siteMap.size&&body&&at.includes(' t="s"')){const m=body.match(/<v>(\d+)<\/v>/);if(m&&siteMap.has(+m[1])){let o=rows.get(row);if(!o){o={};rows.set(row,o)}(o.__s=o.__s||new Set()).add(siteMap.get(+m[1]))}}return}
+      if(row<2)return;const v=cellVal(at,body);if(!v)return;
       let o=rows.get(row);if(!o){o={};rows.set(row,o)}o[k]=v;if(v.s!=null)need.add(v.s);
       if(row%500===0&&o.__p!==1){o.__p=1;busyMsg('Lecture… ligne '+row)}
     });
     busyMsg('Lecture des textes…');
     const ss=await sharedStrings(PS.file,PS.ents,need),val=v=>v==null?'':String(v.s!=null?(ss.get(v.s)||''):v.v).trim();
     const recs=[];let skipped=0;
-    rows.forEach(o=>{const num=val(o.num);if(!num){skipped++;return}recs.push({num,nom:val(o.nom),prenom:val(o.prenom),form:val(o.form),gcode:o.gcode?val(o.gcode):'',glib:o.glib?val(o.glib):''})});
+    rows.forEach(o=>{const num=val(o.num);if(!num){skipped++;return}recs.push({num,nom:val(o.nom),prenom:val(o.prenom),form:val(o.form),gcode:o.gcode?val(o.gcode):'',fcode:o.fcode?val(o.fcode):'',glib:o.glib?val(o.glib):'',site:(o.__s&&o.__s.size===1)?[...o.__s][0]:''})});
     if(!recs.length)throw new Error('aucun candidat trouvé dans cette feuille');
     PS.recs=recs;PS.skipped=skipped;psPreview();
   }catch(e){closeModal();console.error(e);toast('Import impossible : '+(e.message||e))}
 }
 const formOf=f=>f.replace(/\s*[-–]\s*en apprentissage\s*$/i,'').trim();
 function voieOf(f){const v=DB.settings.voies;return /apprentissage/i.test(f)?(v.find(x=>/apprentissage/i.test(x))||'Apprentissage'):(v.find(x=>/initiale/i.test(x))||'Formation initiale')}
-function psGroups(){const m=new Map();PS.recs.forEach(r=>{const k=r.gcode||r.form;let g=m.get(k);if(!g){g={key:k,form:r.form,gcode:r.gcode,n:0};m.set(k,g)}g.n++});return[...m.values()].sort((a,b)=>by(a.form,b.form)||by(a.gcode,b.gcode))}
+function psGroups(){const m=new Map();PS.recs.forEach(r=>{const k=r.gcode||r.form;let g=m.get(k);if(!g){g={key:k,form:r.form,gcode:r.gcode,fcode:r.fcode,n:0,det:{},none:0};m.set(k,g)}g.n++;if(r.site)g.det[r.site]=(g.det[r.site]||0)+1;else g.none++});return[...m.values()].sort((a,b)=>by(a.form,b.form)||by(a.gcode,b.gcode))}
 function psPreview(){
   const s=PS.sheets[PS.cur],gs=psGroups(),sites=DB.settings.sites,saved=DB.settings.groupSites||{};
   const nums=new Set(PS.recs.map(r=>r.num)),known=new Set(DB.cands.map(c=>c.num+'|'+c.formation+'|'+c.voie+'|'+(c.groupe||'')));
@@ -460,19 +483,20 @@ function psPreview(){
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Import Parcoursup</h3>
   <div class="mut">Feuille : ${PS.sheets.length>1?`<select style="width:auto" onchange="PS.cur=+this.value;psScan()">${PS.sheets.map((x,i)=>`<option value="${i}" ${i===PS.cur?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:esc(s.name)}</div>
   <div class="card" style="margin-top:8px"><b>${PS.recs.length}</b> vœux · <b>${nums.size}</b> candidats distincts<br><span class="mut">${fresh} nouveau(x) · ${PS.recs.length-fresh} déjà présent(s), non écrasés${PS.skipped?' · '+PS.skipped+' ligne(s) sans n° ignorée(s)':''}</span></div>
-  <div class="mut" style="margin-bottom:6px">Un candidat qui a demandé plusieurs formations apparaît une fois par formation. Seuls n° de candidat, nom, prénom, formation et voie sont copiés. Indiquez le site de chaque groupe (modifiable ensuite).</div>
-  <div class="scroll"><table><tr><th>Formation</th><th>Voie</th><th>Groupe</th><th>Vœux</th><th>Site</th></tr>${gs.map((g,i)=>`<tr><td>${esc(formOf(g.form))}</td><td>${esc(voieOf(g.form))}</td><td>${esc(g.gcode)}</td><td>${g.n}</td><td><select id="gs${i}" style="min-width:80px"><option value="">—</option>${sites.map(x=>`<option ${saved[g.key]===x?'selected':''}>${esc(x)}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+  <div class="mut" style="margin-bottom:6px">Un candidat qui a demandé plusieurs formations apparaît une fois par formation. Seuls n° de candidat, nom, prénom, formation et voie sont copiés. Le site est lu dans le fichier quand il y figure ; sinon choisissez-le pour le groupe (modifiable ensuite).</div>
+  <div class="scroll"><table><tr><th>Formation</th><th>Voie</th><th>Codes</th><th>Vœux</th><th>Site</th></tr>${gs.map((g,i)=>`<tr><td>${esc(formOf(g.form))}</td><td>${esc(voieOf(g.form))}</td><td>${g.fcode?'Formation <b>'+esc(g.fcode)+'</b><br>':''}Groupe ${esc(g.gcode)}</td><td>${g.n}</td><td>${Object.keys(g.det).length?'<div class="mut">Détecté : '+Object.entries(g.det).map(([k,n])=>esc(k.replace(/^Site de /,'').replace(/\s*\(\d+\)$/,''))+' '+n).join(' · ')+'</div>':''}${g.none?`<select id="gs${i}" style="min-width:80px"><option value="">—</option>${sites.map(x=>`<option ${saved[g.key]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>${Object.keys(g.det).length?'<div class="mut">pour les '+g.none+' sans site</div>':''}`:''}</td></tr>`).join('')}</table></div>
   <div class="row" style="margin-top:14px"><button class="btn" onclick="psApply()">Importer ${fresh} vœu${fresh>1?'x':''}</button><button class="btn sec" onclick="PS=null;closeModal()">Annuler</button></div></div></div>`;
 }
 function psApply(){
   const S=DB.settings,siteBy={};S.groupSites=S.groupSites||{};
-  PS.groups.forEach((g,i)=>{const v=document.getElementById('gs'+i).value;siteBy[g.key]=v;S.groupSites[g.key]=v});
+  PS.groups.forEach((g,i)=>{const el=document.getElementById('gs'+i);if(el){siteBy[g.key]=el.value;S.groupSites[g.key]=el.value}});
+  [...new Set(PS.recs.map(r=>r.site).filter(Boolean))].forEach(x=>{if(!S.sites.includes(x))S.sites.push(x)});
   const forms=[...new Set(PS.recs.map(r=>formOf(r.form)).filter(Boolean))].sort(by);
   if(S.formations.every(x=>/^Formation \d+$/.test(x)))S.formations=forms;else forms.forEach(f=>{if(!S.formations.includes(f))S.formations.push(f)});
   const known=new Set(DB.cands.map(c=>c.num+'|'+c.formation+'|'+c.voie+'|'+(c.groupe||'')));let add=0,dup=0;
   PS.recs.forEach(r=>{const f=formOf(r.form),v=voieOf(r.form),k=r.num+'|'+f+'|'+v+'|'+r.gcode;
     if(known.has(k)){dup++;return}known.add(k);if(!S.voies.includes(v))S.voies.push(v);
-    DB.cands.push({id:uid(),num:r.num,nom:r.nom,prenom:r.prenom,circuit:'Parcoursup',site:siteBy[r.gcode||r.form]||'',formation:f,voie:v,groupe:r.gcode});add++});
+    DB.cands.push({id:uid(),num:r.num,nom:r.nom,prenom:r.prenom,circuit:'Parcoursup',site:r.site||siteBy[r.gcode||r.form]||'',formation:f,voie:v,groupe:r.gcode});add++});
   PS=null;save();closeModal();render();toast(add+' vœux importés'+(dup?', '+dup+' déjà présents':''));
 }
 
