@@ -92,7 +92,7 @@ th{background:#e8edf5;color:var(--navy)}
 /* 1 candidat = 1 entretien (1 site, 1 date, 1 note) + plusieurs vœux (formations), chacun avec sa décision et son inscription */
 const LS='admissions-v1';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const DEF={settings:{sites:['Site de Montrouge (92)','Site de Neuilly-sur-Marne (93)','Site de Meaux (77)'],formations:['D.E Assistant de Service Social','D.E Educateur de Jeunes Enfants','D.E Educateur Spécialisé','D.E Moniteur Educateur (ME)','D.E Conseiller en Economie Sociale Familiale (CESF)','D.E Accompagnant Educatif et Social (AES)'],voies:['Formation initiale','Apprentissage','Formation continue'],seuil:9,delai:10,groupSites:{'175367':'Site de Meaux (77)','158577':'Site de Neuilly-sur-Marne (93)','174164':'Site de Neuilly-sur-Marne (93)'}},cands:[]};
+const DEF={settings:{sites:['Site de Montrouge (92)','Site de Neuilly-sur-Marne (93)','Site de Meaux (77)'],formations:['D.E Assistant de Service Social','D.E Educateur de Jeunes Enfants','D.E Educateur Spécialisé','D.E Moniteur Educateur (ME)','D.E Conseiller en Economie Sociale Familiale (CESF)','D.E Accompagnant Educatif et Social (AES)'],voies:['Formation initiale','Apprentissage','Formation continue'],sitesEntretien:['Site de Montrouge (92)','Site de Neuilly-sur-Marne (93)'],repliEntretien:{'Site de Meaux (77)':'Site de Neuilly-sur-Marne (93)'},seuil:9,delai:10,groupSites:{'175367':'Site de Meaux (77)','158577':'Site de Neuilly-sur-Marne (93)','174164':'Site de Neuilly-sur-Marne (93)'}},cands:[]};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const CF=['num','nom','prenom','circuit','site','siteChoisi','dateEntretien','ficheRecue','ficheConforme','note','vigilance','motifVigilance','noteRetenue','remarques'];
 const VF=['formation','voie','site','groupe','commDecision','decision','dateCourrier','reponse','dateReponse','mailInscription','aurion','paiement','dossier','pieces','piecesMotifs'];
@@ -117,11 +117,14 @@ function load(){try{const raw=localStorage.getItem(LS),d=JSON.parse(raw);if(d&&A
   if(flat){try{if(raw.length<2e6&&!localStorage.getItem(LS+'-flat'))localStorage.setItem(LS+'-flat',raw)}catch(e){}}
   const db={settings:migrate(d.settings||{}),cands:flat?toCands(d.cands):d.cands};
   if(flat){try{localStorage.setItem(LS,JSON.stringify(db))}catch(e){}}
-  return db}}catch(e){}return clone(DEF)}
+  return fixSites(db)}}catch(e){}return clone(DEF)}
 function migrate(o){const st=Object.assign(clone(DEF.settings),o);
   if((o.sites||[]).every(x=>/^Site \d+$/.test(x)))st.sites=clone(DEF.settings.sites);
   if((o.formations||[]).every(x=>/^Formation \d+$/.test(x)||DEF.settings.formations.includes(x)))st.formations=clone(DEF.settings.formations);
-  st.groupSites=Object.assign({},DEF.settings.groupSites,o.groupSites||{});return st}
+  st.groupSites=Object.assign({},DEF.settings.groupSites,o.groupSites||{});st.repliEntretien=Object.assign({},DEF.settings.repliEntretien,o.repliEntretien||{});if(!Array.isArray(o.sitesEntretien))st.sitesEntretien=clone(DEF.settings.sitesEntretien);return st}
+/* site où l'entretien peut avoir lieu : un site sans oraux (Meaux) est ramené sur son site de repli (Neuilly) */
+const siteE=s=>{const S=DB.settings;return !s?'':(S.sitesEntretien.includes(s)?s:(S.repliEntretien[s]||''))};
+function fixSites(db){db.cands.forEach(c=>{if(c.site&&!db.settings.sitesEntretien.includes(c.site)){const r=db.settings.repliEntretien[c.site];if(r)c.site=r}});return db}
 function save(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Sauvegarde impossible : stockage plein')}}
 
 /* ====================== OUTILS ====================== */
@@ -143,7 +146,7 @@ const NOM=c=>(c.nom||'').toUpperCase();
 const STATUTS=['Entretien à décider','En commission','Liste complémentaire','Attente confirmation','Inscription en cours','Inscrit – complet','Clos – désisté','Clos – non admis'];
 const ALERTES=['Site à choisir','Fiche manquante','Fiche à contrôler','Fiche non conforme','À passer en commission','Confirmation en retard','Paiement en attente','Pièces à relancer'];
 const sitesOf=c=>[...new Set(c.voeux.map(v=>v.site).filter(Boolean))];
-const multiSite=c=>sitesOf(c).length>1;
+const multiSite=c=>new Set(c.voeux.map(v=>siteE(v.site)).filter(Boolean)).size>1;
 /* niveau candidat (entretien) */
 function inComm(c){const n=num(c.note);return(n!==null&&n<=DB.settings.seuil)||!!c.vigilance||c.ficheConforme==='Non'}
 function alerteE(c){
@@ -182,7 +185,7 @@ const C_FIELDS=[
  ['num','N° candidat','text'],['nom','Nom','text'],['prenom','Prénom','text'],
  ['circuit','Circuit','select',['Parcoursup','Hors Parcoursup']],
  {g:'Entretien (un seul, pour toutes les formations)'},
- ['site',"Site de l'entretien",'select','sites'],['dateEntretien','Date entretien','date'],['ficheRecue','Fiche d\'entretien reçue','check'],
+ ['site',"Site de l'entretien",'select','sitesEntretien'],['dateEntretien','Date entretien','date'],['ficheRecue','Fiche d\'entretien reçue','check'],
  ['ficheConforme','Fiche conforme ?','select',['Oui','Non','À corriger']],
  ['note','Note /20','num'],['vigilance','Point de vigilance','check'],['motifVigilance','Motif de vigilance','textarea'],
  ['noteRetenue','Note retenue en commission','num'],['remarques','Remarques','textarea']
@@ -235,7 +238,7 @@ function vHome(){
   const sans=cs.filter(c=>!c.dateEntretien).length;
   const rows=(list,get,cols)=>list.map(x=>{const r=vs.filter(y=>get(y)===x);return`<tr><td>${esc(x)||'—'}</td><td>${r.length}</td><td>${r.filter(y=>y.v.decision==='Admis').length}</td><td>${r.filter(y=>y.v.reponse==='Confirme').length}</td><td>${r.filter(y=>statut(y.v)==='Inscrit – complet').length}</td></tr>`}).join('');
   const hdrV='<tr><th></th><th>Vœux</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>';
-  const siteList=DB.settings.sites.concat(cs.some(c=>!c.site)?['']:[]);
+  const siteList=DB.settings.sitesEntretien.concat(cs.some(c=>!c.site)?['']:[]);
   const siteTab=`<tr><th></th><th>Candidats</th><th>Convoqués</th><th>À convoquer</th></tr>`+siteList.map(x=>{const r=cs.filter(c=>(c.site||'')===x);return`<tr><td>${esc(x)||'(sans site)'}</td><td>${r.length}</td><td>${r.filter(c=>c.dateEntretien).length}</td><td>${r.filter(c=>!c.dateEntretien).length}</td></tr>`}).join('');
   return`<div class="grid"><div class="stat"><b>${cs.length}</b><span>Candidats (1 entretien chacun)</span></div><div class="stat"><b>${vs.length}</b><span>Vœux (formations demandées)</span></div><button class="stat" onclick="CV={site:'',etat:'sans',date:''};go('convoc')"><b style="color:var(--warn)">${sans}</b><span>À convoquer (sans date)</span></button></div>
   <h2>À traiter <span class="mut">(candidats concernés)</span></h2>${al.length?'<div class="grid">'+al.map(a=>`<button class="stat" onclick="filt('alerte','${esc(a[0])}')"><b style="color:var(--warn)">${a[1]}</b><span>${esc(a[0])}</span></button>`).join('')+'</div>':'<div class="card">Aucune alerte ✓</div>'}
@@ -250,7 +253,7 @@ function filt(k,v){F={q:'',site:'',formation:'',voie:'',statut:'',alerte:''};F[k
 function sel(id,label,list,val,fn,key){return`<select id="${id}" onchange="${fn}('${key}',this.value)" aria-label="${label}"><option value="">${label} : tous</option>${list.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
 function vList(){
   return`<div class="noprint"><input id="q" type="search" placeholder="Rechercher (nom, prénom, n°)" value="${esc(F.q)}" oninput="F.q=this.value;LIM=150;renderList()">
-  <div class="row" style="margin-top:8px">${sel('fs',"Site d'entretien",DB.settings.sites,F.site,'setF','site')}${sel('ff','Formation',DB.settings.formations,F.formation,'setF','formation')}${sel('fv','Voie',DB.settings.voies,F.voie,'setF','voie')}</div>
+  <div class="row" style="margin-top:8px">${sel('fs',"Site d'entretien",DB.settings.sitesEntretien,F.site,'setF','site')}${sel('ff','Formation',DB.settings.formations,F.formation,'setF','formation')}${sel('fv','Voie',DB.settings.voies,F.voie,'setF','voie')}</div>
   <div class="row" style="margin-top:8px">${sel('fst','Statut',STATUTS,F.statut,'setF','statut')}${sel('fa','Alerte',ALERTES,F.alerte,'setF','alerte')}</div></div>
   <div id="list" style="margin-top:10px"></div><button class="btn fab" onclick="openForm()" aria-label="Ajouter">+</button>`;
 }
@@ -317,27 +320,35 @@ function vConvoc(){
   const base=DB.cands.filter(c=>!CV.site||(CV.site==='__'?!c.site:c.site===CV.site));
   const dates=[...new Set(base.map(c=>c.dateEntretien).filter(Boolean))].sort();
   return`<div class="mut" style="margin:0 4px 8px">Une seule convocation par candidat, pour tous ses vœux. Choisissez le site et la date de l'entretien directement dans la liste. Les candidats dont les vœux sont sur plusieurs sites sont surlignés tant que le site n'est pas choisi.</div>
-  <div class="noprint"><div class="row"><label>Site de l'entretien<select onchange="setCV('site',this.value)"><option value="">Tous</option>${DB.settings.sites.map(x=>`<option ${CV.site===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="__" ${CV.site==='__'?'selected':''}>(sans site)</option></select></label>
+  <div class="noprint"><div class="row"><label>Site de l'entretien<select onchange="setCV('site',this.value)"><option value="">Tous</option>${DB.settings.sitesEntretien.map(x=>`<option ${CV.site===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="__" ${CV.site==='__'?'selected':''}>(sans site)</option></select></label>
   <label>État<select onchange="setCV('etat',this.value)"><option value="">Tous</option><option value="sans" ${CV.etat==='sans'?'selected':''}>À convoquer (sans date)</option><option value="avec" ${CV.etat==='avec'?'selected':''}>Avec date</option></select></label>
   <label>Date d'entretien<select onchange="setCV('date',this.value)"><option value="">Toutes</option>${dates.map(d=>`<option value="${d}" ${CV.date===d?'selected':''}>${fr(d)}</option>`).join('')}</select></label></div></div>
   <div id="cv" style="margin-top:10px"></div>
-  <div class="row noprint"><button class="btn" onclick="exportConv()">Exporter les convocations (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>`;
+  <div class="row noprint"><button class="btn" onclick="exportConvSites()">Exporter les à convoquer, 1 fichier par site (CSV)</button><button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>`;
 }
 function renderConvoc(){
   const el=document.getElementById('cv');if(!el)return;
   const r=convList(),shown=r.slice(0,CLIM2),sans=r.filter(c=>!c.dateEntretien).length,multi=r.filter(multiSite).length,tv=r.filter(c=>multiSite(c)&&!c.siteChoisi&&c.site).length;
   el.innerHTML=`<div class="mut" style="margin:0 4px 6px">${r.length} convocation${r.length>1?'s':''} · ${sans} sans date${multi?' · '+multi+' avec vœux sur plusieurs sites':''}</div>${tv?`<button class="btn sec sm noprint" style="margin:0 0 8px" onclick="valAll()">✓ Valider les ${tv} sites proposés de cette liste</button>`:''}
-  ${shown.map(c=>{const flag=multiSite(c)&&!c.siteChoisi;return`<div class="card"><div><b>${esc(NOM(c))}</b> ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div>${c.voeux.map(v=>`<div class="mut">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''}</div>`).join('')}<div class="row" style="margin-top:6px"><label>Site de l'entretien<select class="${flag?'flag':''}" onchange="setCS('${c.id}',this.value,this)"><option value=""></option>${optsOf('sites',c.site).map(x=>`<option value="${esc(x)}" ${x===c.site?'selected':''}>${esc(shortSite(x))}</option>`).join('')}</select></label><label>Date<input type="date" value="${esc(c.dateEntretien)}" onchange="setCD('${c.id}',this.value)"></label></div>${flag&&c.site?`<button class="btn sm noprint" style="margin-top:8px" onclick="valSite('${c.id}')">✓ Valider ${esc(shortSite(c.site))}</button>`:''}</div>`}).join('')||'<div class="card mut">Aucun candidat.</div>'}`+(r.length>CLIM2?`<button class="btn sec noprint" style="width:100%" onclick="CLIM2+=100;renderConvoc()">Afficher plus</button>`:'');
+  ${shown.map(c=>{const flag=multiSite(c)&&!c.siteChoisi;return`<div class="card"><div><b>${esc(NOM(c))}</b> ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div>${c.voeux.map(v=>`<div class="mut">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''}</div>`).join('')}<div class="row" style="margin-top:6px"><label>Site de l'entretien<select class="${flag?'flag':''}" onchange="setCS('${c.id}',this.value,this)"><option value=""></option>${optsOf('sitesEntretien',c.site).map(x=>`<option value="${esc(x)}" ${x===c.site?'selected':''}>${esc(shortSite(x))}</option>`).join('')}</select></label><label>Date<input type="date" value="${esc(c.dateEntretien)}" onchange="setCD('${c.id}',this.value)"></label></div>${flag&&c.site?`<button class="btn sm noprint" style="margin-top:8px" onclick="valSite('${c.id}')">✓ Valider ${esc(shortSite(c.site))}</button>`:''}</div>`}).join('')||'<div class="card mut">Aucun candidat.</div>'}`+(r.length>CLIM2?`<button class="btn sec noprint" style="width:100%" onclick="CLIM2+=100;renderConvoc()">Afficher plus</button>`:'');
 }
 function valSite(id){byId(id).siteChoisi=true;save();renderConvoc()}
 function valAll(){const l=convList().filter(c=>multiSite(c)&&!c.siteChoisi&&c.site);if(!confirm('Valider le site proposé pour ces '+l.length+' candidats ? (la liste affichée, selon les filtres actuels)'))return;l.forEach(c=>c.siteChoisi=true);save();renderConvoc();toast(l.length+' sites validés')}
 function setCS(id,val,el){const c=byId(id);c.site=val;if(val)c.siteChoisi=true;save();if(el)el.classList.remove('flag')}
 function setCD(id,val){byId(id).dateEntretien=val;save()}
-function exportConv(){
-  const r=convList();
+function convCSV(r,name){
   const head=['N° candidat','Nom','Prénom',"Site de l'entretien","Date de l'entretien",'Nombre de vœux','Formations demandées','Sites des formations'];
   const rows=r.map(c=>[c.num,NOM(c),c.prenom,c.site,fr(c.dateEntretien),c.voeux.length,c.voeux.map(v=>formShort(v.formation)+' ('+v.voie+')').join(' + '),sitesOf(c).map(shortSite).join(' + ')]);
-  download('convocations-'+today()+'.csv','text/csv;charset=utf-8','﻿'+[head].concat(rows).map(x=>x.map(csvCell).join(';')).join('\r\n'));
+  download(name+'-'+today()+'.csv','text/csv;charset=utf-8','\ufeff'+[head].concat(rows).map(x=>x.map(csvCell).join(';')).join('\r\n'));
+}
+function exportConv(){convCSV(convList(),'convocations')}
+/* un fichier CSV par site d'entretien : candidats sans date, à convoquer */
+function exportConvSites(){
+  const list=DB.cands.filter(c=>!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
+  const groups=DB.settings.sitesEntretien.map(x=>[x,list.filter(c=>c.site===x)]).concat([['',list.filter(c=>!DB.settings.sitesEntretien.includes(c.site))]]).filter(g=>g[1].length);
+  if(!groups.length){toast('Aucun candidat à convoquer');return}
+  groups.forEach((g,i)=>setTimeout(()=>convCSV(g[1],'a-convoquer-'+(g[0]?shortSite(g[0]).replace(/[^\w-]+/g,'-'):'sans-site')),i*500));
+  toast(groups.length+' fichier'+(groups.length>1?'s':'')+' : '+groups.map(g=>(g[0]?shortSite(g[0]):'sans site')+' ('+g[1].length+')').join(', '));
 }
 function printConv(){CLIM2=1e9;renderConvoc();setTimeout(()=>window.print(),80)}
 
@@ -384,7 +395,7 @@ function vEmarg(){
 function vSet(){
   const s=DB.settings;
   return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées uniquement dans ce navigateur, sur cet appareil. Rien n'est envoyé sur internet. N'enregistrez que ce qui est nécessaire à l'admission et exportez régulièrement une sauvegarde : vider les données du navigateur efface tout.</div>
-  <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
+  <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Sites où ont lieu les entretiens (un par ligne)<textarea id="sEnt" style="min-height:50px">${esc(s.sitesEntretien.join('\n'))}</textarea></label><div class="mut">Un site de formation absent de cette liste (ex. Meaux) est ramené sur son site de repli (Neuilly) pour l'entretien.</div><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
   <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
   <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
   <h2>Import Parcoursup</h2><div class="card"><div class="mut">Choisissez l'export Excel de Parcoursup (.xlsx). Les lignes d'un même candidat (une par vœu) sont regroupées en <b>une seule fiche</b> avec ses vœux. Seuls n° de candidat, nom, prénom, formation, voie et site sont conservés ; les candidats et vœux déjà présents ne sont pas écrasés.</div>
@@ -400,7 +411,7 @@ function vSet(){
 }
 function saveSet(){
   const lines=id=>document.getElementById(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
-  const s=DB.settings;s.sites=lines('sSites');s.formations=lines('sForm');s.voies=lines('sVoies');
+  const s=DB.settings;s.sites=lines('sSites');s.formations=lines('sForm');s.voies=lines('sVoies');const se2=lines('sEnt');if(se2.length)s.sitesEntretien=se2;
   const se=parseFloat(document.getElementById('sSeuil').value),de=parseInt(document.getElementById('sDelai').value,10);
   if(!isNaN(se))s.seuil=se;if(!isNaN(de))s.delai=de;
   save();render();toast('Réglages enregistrés');
@@ -461,7 +472,7 @@ function backup(){download('admissions-sauvegarde-'+today()+'.json','application
 function restore(inp){
   const file=inp.files[0];if(!file)return;
   const rd=new FileReader();
-  rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;const cs=toCands(d.cands);if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+cs.length+' candidats) ?')){inp.value='';return}DB={settings:migrate(d.settings||{}),cands:cs};save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
+  rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;const cs=toCands(d.cands);if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+cs.length+' candidats) ?')){inp.value='';return}DB=fixSites({settings:migrate(d.settings||{}),cands:cs});save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
   rd.readAsText(file,'utf-8');
 }
 function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
@@ -604,11 +615,11 @@ function psPreview(){
   const sb={};gs.forEach(g=>{if(saved[g.key])sb[g.key]=saved[g.key]});
   const built=psBuild(sb),known=new Map(DB.cands.filter(c=>c.num).map(c=>[c.num,c]));
   let newC=0,addV=0,dupV=0,multi=0;
-  built.forEach(g=>{const ex=known.get(g.num);if(!ex)newC++;g.voeux.forEach(v=>{if(ex&&ex.voeux.some(x=>sameV(x,v)))dupV++;else addV++});if(new Set(g.voeux.map(v=>v.site).filter(Boolean)).size>1)multi++});
+  built.forEach(g=>{const ex=known.get(g.num);if(!ex)newC++;g.voeux.forEach(v=>{if(ex&&ex.voeux.some(x=>sameV(x,v)))dupV++;else addV++});if(new Set(g.voeux.map(v=>siteE(v.site)).filter(Boolean)).size>1)multi++});
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Import Parcoursup</h3>
   <div class="mut">Feuille : ${PS.sheets.length>1?`<select style="width:auto" onchange="PS.cur=+this.value;psScan()">${PS.sheets.map((x,i)=>`<option value="${i}" ${i===PS.cur?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:esc(s.name)}</div>
   <div class="card" style="margin-top:8px"><b>${PS.recs.length}</b> lignes (vœux) · <b>${built.size}</b> candidats distincts<br><span class="mut">${newC} nouveau(x) candidat(s) · ${addV} vœu(x) à ajouter · ${dupV} déjà présent(s), non écrasés${PS.skipped?' · '+PS.skipped+' ligne(s) sans n° ignorée(s)':''}</span></div>
-  <div class="banner"><b>Un candidat = une seule fiche.</b> Ses formations deviennent des vœux dans la même fiche (un seul entretien, une seule convocation). Le site de l'entretien proposé est celui où il a le plus de vœux${multi?` — ${multi} candidat(s) ont des vœux sur plusieurs sites : ils seront signalés « Site à choisir » pour que vous décidiez au cas par cas (onglet Convoc.)`:''}.</div>
+  <div class="banner"><b>Un candidat = une seule fiche.</b> Ses formations deviennent des vœux dans la même fiche (un seul entretien, une seule convocation). Le site de l'entretien proposé est celui où il a le plus de vœux, sur les seuls sites où ont lieu les entretiens (Meaux est ramené sur Neuilly)${multi?` — ${multi} candidat(s) ont des vœux sur plusieurs sites : ils seront signalés « Site à choisir » pour que vous décidiez au cas par cas (onglet Convoc.)`:''}.</div>
   <div class="mut" style="margin-bottom:6px">Seuls n° de candidat, nom, prénom, formation, voie et site sont copiés. Le site est lu dans le fichier quand il y figure ; sinon choisissez-le pour le groupe (modifiable ensuite).</div>
   <div class="scroll"><table><tr><th>Formation</th><th>Voie</th><th>Codes</th><th>Vœux</th><th>Site</th></tr>${gs.map((g,i)=>`<tr><td>${esc(formOf(g.form))}</td><td>${esc(voieOf(g.form))}</td><td>${g.fcode?'Formation <b>'+esc(g.fcode)+'</b><br>':''}Groupe ${esc(g.gcode)}</td><td>${g.n}</td><td>${Object.keys(g.det).length?'<div class="mut">Détecté : '+Object.entries(g.det).map(([k,n])=>esc(shortSite(k))+' '+n).join(' · ')+'</div>':''}${g.none?`<select id="gs${i}" style="min-width:80px"><option value="">—</option>${sites.map(x=>`<option ${saved[g.key]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>${Object.keys(g.det).length?'<div class="mut">pour les '+g.none+' sans site</div>':''}`:''}</td></tr>`).join('')}</table></div>
   <div class="row" style="margin-top:14px"><button class="btn" onclick="psApply()">Importer ${newC} candidat${newC>1?'s':''} · ${addV} vœu${addV>1?'x':''}</button><button class="btn sec" onclick="PS=null;closeModal()">Annuler</button></div></div></div>`;
@@ -625,7 +636,7 @@ function psApply(){
     let c=idx.get(g.num);
     if(!c){c={id:uid(),num:g.num,nom:g.nom,prenom:g.prenom,circuit:'Parcoursup',site:'',siteChoisi:false,voeux:[]};DB.cands.push(c);idx.set(g.num,c);nc++}
     g.voeux.forEach(v=>{if(c.voeux.some(x=>sameV(x,v))){dup++;return}c.voeux.push(newV(v));nv++;if(!S.voies.includes(v.voie))S.voies.push(v.voie)});
-    if(!c.site){const cnt={};c.voeux.forEach(v=>{if(v.site)cnt[v.site]=(cnt[v.site]||0)+1});const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||S.sites.indexOf(a)-S.sites.indexOf(b))[0];if(best)c.site=best}
+    if(!c.site){const cnt={};c.voeux.forEach(v=>{const e=siteE(v.site);if(e)cnt[e]=(cnt[e]||0)+1});const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||S.sitesEntretien.indexOf(a)-S.sitesEntretien.indexOf(b))[0];if(best)c.site=best}
     touched.add(c);
   });
   const multi=[...touched].filter(c=>multiSite(c)&&!c.siteChoisi).length;
