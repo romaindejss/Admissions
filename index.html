@@ -80,7 +80,7 @@ th{background:#e8edf5;color:var(--navy)}
 </style>
 </head>
 <body>
-<header><h1>Admissions <small id="sub"></small></h1></header>
+<header><h1>Admissions <small id="sub"></small></h1><div id="cloud" onclick="go('set')" style="position:absolute;right:14px;bottom:12px;font-size:12px;opacity:.85;cursor:pointer"></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
 <div id="modal"></div>
@@ -125,7 +125,8 @@ function migrate(o){const st=Object.assign(clone(DEF.settings),o);
 /* site où l'entretien peut avoir lieu : un site sans oraux (Meaux) est ramené sur son site de repli (Neuilly) */
 const siteE=s=>{const S=DB.settings;return !s?'':(S.sitesEntretien.includes(s)?s:(S.repliEntretien[s]||''))};
 function fixSites(db){db.cands.forEach(c=>{if(c.site&&!db.settings.sitesEntretien.includes(c.site)){const r=db.settings.repliEntretien[c.site];if(r)c.site=r}});return db}
-function save(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Sauvegarde impossible : stockage plein')}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){toast('Sauvegarde impossible : stockage plein')}}
+function save(){saveLocal();if(typeof sbSchedule==='function')sbSchedule()}
 
 /* ====================== OUTILS ====================== */
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -218,7 +219,7 @@ function toast(m){const t=document.getElementById('toast');t.innerHTML='<div cla
 function render(){
   document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
   const nv=DB.cands.reduce((n,c)=>n+c.voeux.length,0);
-  document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'')+' · '+nv+' vœu'+(nv>1?'x':'');
+  cloudStatus();document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'')+' · '+nv+' vœu'+(nv>1?'x':'');
   const v={home:vHome,list:vList,convoc:vConvoc,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet}[view];
   document.getElementById('main').innerHTML=v();
   if(view==='list')renderList();
@@ -395,7 +396,7 @@ function vEmarg(){
 /* ====================== RÉGLAGES / IMPORT-EXPORT ====================== */
 function vSet(){
   const s=DB.settings;
-  return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées uniquement dans ce navigateur, sur cet appareil. Rien n'est envoyé sur internet. N'enregistrez que ce qui est nécessaire à l'admission et exportez régulièrement une sauvegarde : vider les données du navigateur efface tout.</div>
+  return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées sur cet appareil et, si vous êtes connecté, sur votre serveur Supabase (région Union européenne : Irlande). N'enregistrez que ce qui est nécessaire à l'admission. Exportez de temps en temps une sauvegarde JSON.</div>${sbCard()}
   <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Sites où ont lieu les entretiens (un par ligne)<textarea id="sEnt" style="min-height:50px">${esc(s.sitesEntretien.join('\n'))}</textarea></label><div class="mut">Un site de formation absent de cette liste (ex. Meaux) est ramené sur son site de repli (Neuilly) pour l'entretien.</div><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
   <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
   <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
@@ -476,7 +477,7 @@ function restore(inp){
   rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d||!Array.isArray(d.cands))throw 0;const cs=toCands(d.cands);if(!confirm('Remplacer toutes les données actuelles par cette sauvegarde ('+cs.length+' candidats) ?')){inp.value='';return}DB=fixSites({settings:migrate(d.settings||{}),cands:cs});save();render();toast('Sauvegarde restaurée')}catch(e){toast('Fichier de sauvegarde invalide')}inp.value=''};
   rd.readAsText(file,'utf-8');
 }
-function wipe(){if(!confirm('Supprimer TOUS les candidats ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
+function wipe(){if(!confirm('Supprimer TOUS les candidats'+(SBS?' (sur cet appareil ET sur le serveur)':'')+' ? Pensez à exporter une sauvegarde avant.'))return;if(!confirm('Dernière confirmation : suppression définitive.'))return;DB.cands=[];save();render();toast('Candidats supprimés')}
 
 
 /* ====================== IMPORT EXPORT PARCOURSUP (.xlsx, lecture en flux) ====================== */
@@ -601,6 +602,98 @@ async function psScan(){
 const formOf=f=>f.replace(/\s*[-–]\s*en apprentissage\s*$/i,'').trim();
 function voieOf(f){const v=DB.settings.voies;return /apprentissage/i.test(f)?(v.find(x=>/apprentissage/i.test(x))||'Apprentissage'):(v.find(x=>/initiale/i.test(x))||'Formation initiale')}
 function psGroups(){const m=new Map();PS.recs.forEach(r=>{const k=r.gcode||r.form;let g=m.get(k);if(!g){g={key:k,form:r.form,gcode:r.gcode,fcode:r.fcode,n:0,det:{},none:0};m.set(k,g)}g.n++;if(r.site)g.det[r.site]=(g.det[r.site]||0)+1;else g.none++});return[...m.values()].sort((a,b)=>by(a.form,b.form)||by(a.gcode,b.gcode))}
+/* ====================== SYNCHRONISATION SUPABASE (serveur UE) ====================== */
+/* Clé publique (publishable) : sans danger dans le navigateur. L'accès aux données exige une connexion + règles RLS côté serveur. */
+const SB_URL='https://xxmprgfsjzhmficgjxgh.supabase.co',SB_KEY='sb_publishable__AL1zCTHP3PufLXE79kmVw_DjLLZ-Q6';
+const SBK='admissions-sb',SSK='admissions-sync';
+let SBS=null;try{SBS=JSON.parse(localStorage.getItem(SBK))}catch(e){}
+let SS={init:false,map:{},sh:''};try{const x=JSON.parse(localStorage.getItem(SSK));if(x&&x.map)SS=x}catch(e){}
+let SY={state:SBS?'idle':'off',busy:false,timer:null,last:0,pulled:0,again:false,err:''};
+const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+const hh=o=>{const s=cj(o);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return(h>>>0).toString(36)+'.'+s.length};
+const persistSS=()=>{try{localStorage.setItem(SSK,JSON.stringify(SS))}catch(e){}};
+function cloudStatus(){const e=document.getElementById('cloud');if(!e)return;const m={off:'🔒 non connecté',idle:'☁️ connecté',sync:'⏳ synchronisation…',dirty:'⏳ en attente',ok:'☁️ à jour',err:'⚠️ erreur de synchro','off-line':'📴 hors ligne'};e.textContent=m[SY.state]||''}
+function sbStore(j,email){SBS={access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+(j.expires_in||3600),email:email||(j.user&&j.user.email)||''};localStorage.setItem(SBK,JSON.stringify(SBS))}
+async function sbRefresh(){
+  const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:SBS.refresh})});
+  if(!r.ok){if(r.status>=400&&r.status<500){SBS=null;localStorage.removeItem(SBK);SY.state='off';cloudStatus()}throw new Error('session expirée, reconnectez-vous')}
+  sbStore(await r.json(),SBS.email);
+}
+async function sbToken(){if(!SBS)throw new Error('non connecté');if(SBS.exp-60<Date.now()/1000)await sbRefresh();return SBS.access}
+async function sbFetch(path,opt,retry){
+  const tok=await sbToken(),o=opt||{};
+  const r=await fetch(SB_URL+path,Object.assign({},o,{headers:Object.assign({apikey:SB_KEY,Authorization:'Bearer '+tok,'Content-Type':'application/json'},o.headers||{})}));
+  if(r.status===401&&retry!==false){await sbRefresh();return sbFetch(path,opt,false)}
+  if(!r.ok)throw new Error('serveur '+r.status+' '+(await r.text()).slice(0,150));
+  return r;
+}
+async function sbAll(t){const out=[];for(let o=0;;o+=1000){const a=await(await sbFetch('/rest/v1/'+t+'?select=id,data&order=id&limit=1000&offset='+o)).json();out.push(...a);if(a.length<1000)break}return out}
+function sbSchedule(){if(!SBS)return;clearTimeout(SY.timer);SY.state='dirty';cloudStatus();SY.timer=setTimeout(()=>sbSync(false),2000)}
+async function sbSync(manual){
+  if(!SBS)return;
+  if(SY.busy){SY.again=true;return}
+  SY.busy=true;SY.state='sync';cloudStatus();
+  try{
+    const doPull=manual||!SY.pulled||Date.now()-SY.pulled>60000,hadLocal=DB.cands.length>0;let replaced=false;
+    if(doPull){
+      const rows=await sbAll('candidats'),rs=await sbAll('reglages'),cloud=new Map(rows.map(r=>[r.id,r.data])),first=!SS.init;
+      if(first&&cloud.size&&hadLocal){
+        if(confirm('Le serveur contient déjà '+cloud.size+' candidats.\n\nOK = utiliser les données du serveur (remplace celles de cet appareil).\nAnnuler = garder cet appareil et l\'envoyer en plus (risque de doublons).')){DB.cands=[];replaced=true}
+      }
+      const local=new Map(DB.cands.map(c=>[c.id,c]));
+      cloud.forEach((d,id)=>{const l=local.get(id),h=SS.map[id];
+        if(!l){if(h)return;DB.cands.push(d);SS.map[id]=hh(d);return}
+        if(h&&hh(l)===h){const ch=hh(d);if(ch!==h)DB.cands[DB.cands.indexOf(l)]=d;SS.map[id]=ch}
+      });
+      DB.cands=DB.cands.filter(c=>{if(cloud.has(c.id))return true;const h=SS.map[c.id];if(h&&hh(c)===h){delete SS.map[c.id];return false}return true});
+      const rsd=rs[0]&&rs[0].data;
+      if(rsd){const lh=hh(DB.settings);if(replaced||(SS.sh&&lh===SS.sh)||(!SS.init&&!hadLocal)){if(hh(rsd)!==lh)DB.settings=migrate(rsd);SS.sh=hh(DB.settings)}}
+      SY.pulled=Date.now();
+    }
+    const now=new Date().toISOString(),up=[];
+    DB.cands.forEach(c=>{const h=hh(c);if(SS.map[c.id]!==h)up.push([c,h])});
+    for(let i=0;i<up.length;i+=300){const ch=up.slice(i,i+300);
+      await sbFetch('/rest/v1/candidats?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(ch.map(x=>({id:x[0].id,data:x[0],updated_at:now})))});
+      ch.forEach(x=>{SS.map[x[0].id]=x[1]})}
+    const lids=new Set(DB.cands.map(c=>c.id)),del=Object.keys(SS.map).filter(id=>!lids.has(id));
+    for(let i=0;i<del.length;i+=80){const ch=del.slice(i,i+80);
+      await sbFetch('/rest/v1/candidats?id=in.('+ch.map(encodeURIComponent).join(',')+')',{method:'DELETE'});ch.forEach(id=>{delete SS.map[id]})}
+    const sh=hh(DB.settings);
+    if(sh!==SS.sh){await sbFetch('/rest/v1/reglages?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id:1,data:DB.settings,updated_at:now}])});SS.sh=sh}
+    SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
+    saveLocal();
+  }catch(e){console.error(e);SY.err=e.message||String(e);SY.state=navigator.onLine?'err':'off-line';clearTimeout(SY.timer);SY.timer=setTimeout(()=>sbSync(false),30000)}
+  finally{SY.busy=false;persistSS();cloudStatus();if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
+}
+function loginModal(){
+  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Connexion</h3><div class="mut">Connectez-vous pour retrouver vos données sur tous vos appareils (serveur sécurisé, Union européenne).</div>
+  <label>Email<input id="lgE" type="email" autocomplete="username"></label><label>Mot de passe<input id="lgP" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></label>
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="sbLogin()">Se connecter</button><button class="btn sec" onclick="closeModal()">Continuer sans connexion</button></div></div></div>`;
+}
+async function sbLogin(){
+  const email=document.getElementById('lgE').value.trim(),pw=document.getElementById('lgP').value;
+  if(!email||!pw){toast('Email et mot de passe requis');return}
+  try{
+    const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:pw})});
+    if(!r.ok){toast(r.status===400?'Email ou mot de passe incorrect':'Connexion impossible ('+r.status+')');return}
+    sbStore(await r.json(),email);closeModal();SY.state='idle';SY.pulled=0;toast('Connecté');render();sbSync(true);
+  }catch(e){toast('Connexion impossible : pas de réseau ?')}
+}
+function sbLogout(){
+  if(!confirm('Se déconnecter ?'))return;
+  const wipeLocal=confirm('Effacer aussi les données de cet appareil ?\n\nOK = effacer la copie locale (les données restent sur le serveur).\nAnnuler = les garder sur cet appareil.');
+  SBS=null;localStorage.removeItem(SBK);SY.state='off';
+  if(wipeLocal){DB.cands=[];SS={init:false,map:{},sh:''};saveLocal()}
+  persistSS();cloudStatus();render();toast('Déconnecté');
+}
+function sbCard(){
+  if(!SBS)return`<h2>Synchronisation</h2><div class="card"><div class="mut">Non connecté : les données restent uniquement sur cet appareil.</div><button class="btn" style="margin-top:10px" onclick="loginModal()">Se connecter au serveur</button></div>`;
+  const msg={ok:'À jour'+(SY.last?' · '+new Date(SY.last).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),sync:'Synchronisation en cours…',dirty:'Modifications en attente d\'envoi',err:'Erreur : '+esc(SY.err),'off-line':'Hors ligne : les modifications seront envoyées au retour du réseau',idle:'Connecté'}[SY.state]||'';
+  return`<h2>Synchronisation</h2><div class="card"><div>Connecté : <b>${esc(SBS.email)}</b></div><div class="mut" style="margin:4px 0 10px">${msg}</div><div class="row"><button class="btn" onclick="sbSync(true)">Synchroniser maintenant</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SBS&&Date.now()-SY.last>30000)sbSync(true)});
+window.addEventListener('online',()=>{if(SBS)sbSync(true)});
+window.addEventListener('offline',()=>{if(SBS){SY.state='off-line';cloudStatus()}});
 /* regroupe les lignes (1 par vœu) en candidats uniques */
 function psBuild(siteBy){
   const m=new Map();
@@ -646,6 +739,7 @@ function psApply(){
 
 /* ====================== DÉMARRAGE ====================== */
 render();
+if(SBS)sbSync(true);else loginModal();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script>
