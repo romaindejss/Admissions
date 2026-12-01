@@ -175,9 +175,10 @@ function render(){
 /* ====================== ACCUEIL ====================== */
 function vHome(){
   const cs=DB.cands;
-  if(!cs.length)return`<div class="banner"><b>Bienvenue.</b> Aucun candidat pour l'instant. Ajoutez-en un avec le bouton + (onglet Candidats), ou importez un fichier CSV dans Réglages.<br><br><b>Données :</b> elles restent uniquement sur cet appareil (rien n'est envoyé sur internet). Pensez à exporter une sauvegarde régulièrement (Réglages).</div>
-  <button class="btn" onclick="go('list');openForm()">+ Ajouter un candidat</button>
-  <button class="btn sec" onclick="go('set')">Importer l'export Parcoursup / un CSV</button>`;
+  if(!cs.length)return`<div class="banner"><b>Bienvenue.</b> Aucun candidat pour l'instant. Importez l'export Parcoursup ci-dessous, ou ajoutez un candidat à la main.<br><br><b>Données :</b> elles restent uniquement sur cet appareil (rien n'est envoyé sur internet). Pensez à exporter une sauvegarde régulièrement (Réglages).</div>
+  <label class="btn" style="display:block;text-align:center;margin:0 0 10px;color:#fff;font-size:15px">Importer l'export Parcoursup (.xlsx)<input type="file" accept=".xlsx" style="display:none" onchange="psImport(this)"></label>
+  <label class="btn sec" style="display:block;text-align:center;margin:0 0 10px;font-size:15px">Importer un fichier CSV<input type="file" accept=".csv,text/csv" style="display:none" onchange="importCSV(this)"></label>
+  <button class="btn sec" style="width:100%" onclick="go('list');openForm()">+ Ajouter un candidat à la main</button>`;
   const st=STATUTS.map(s=>[s,cs.filter(c=>statut(c)===s).length]);
   const al=ALERTES.map(a=>[a,cs.filter(c=>alerte(c)===a).length]).filter(x=>x[1]);
   const tab=(title,list)=>`<h2>${title}</h2><div class="card scroll"><table><tr><th></th><th>Cand.</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>${list.map(x=>{const r=cs.filter(c=>(title==='Par site'?c.site:c.formation)===x);return`<tr><td>${esc(x)}</td><td>${r.length}</td><td>${r.filter(c=>c.decision==='Admis').length}</td><td>${r.filter(c=>c.reponse==='Confirme').length}</td><td>${r.filter(c=>statut(c)==='Inscrit – complet').length}</td></tr>`}).join('')}</table></div>`;
