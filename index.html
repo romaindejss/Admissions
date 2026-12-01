@@ -324,7 +324,7 @@ function vConvoc(){
   <label>État<select onchange="setCV('etat',this.value)"><option value="">Tous</option><option value="sans" ${CV.etat==='sans'?'selected':''}>À convoquer (sans date)</option><option value="avec" ${CV.etat==='avec'?'selected':''}>Avec date</option></select></label>
   <label>Date d'entretien<select onchange="setCV('date',this.value)"><option value="">Toutes</option>${dates.map(d=>`<option value="${d}" ${CV.date===d?'selected':''}>${fr(d)}</option>`).join('')}</select></label></div></div>
   <div id="cv" style="margin-top:10px"></div>
-  <div class="row noprint"><button class="btn" onclick="exportConvSites()">Exporter les à convoquer, 1 fichier par site (CSV)</button><button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>`;
+  <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} · à convoquer (${DB.cands.filter(c=>c.site===x&&!c.dateEntretien).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>`;
 }
 function renderConvoc(){
   const el=document.getElementById('cv');if(!el)return;
@@ -343,6 +343,7 @@ function convCSV(r,name){
 }
 function exportConv(){convCSV(convList(),'convocations')}
 /* un fichier CSV par site d'entretien : candidats sans date, à convoquer */
+function exportConvSite(i){const x=DB.settings.sitesEntretien[i],l=DB.cands.filter(c=>c.site===x&&!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));if(!l.length){toast('Aucun candidat à convoquer pour ce site');return}convCSV(l,'a-convoquer-'+shortSite(x).replace(/[^\w-]+/g,'-'))}
 function exportConvSites(){
   const list=DB.cands.filter(c=>!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
   const groups=DB.settings.sitesEntretien.map(x=>[x,list.filter(c=>c.site===x)]).concat([['',list.filter(c=>!DB.settings.sitesEntretien.includes(c.site))]]).filter(g=>g[1].length);
