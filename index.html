@@ -241,10 +241,11 @@ function render(){
   document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
   const nv=DB.cands.reduce((n,c)=>n+c.voeux.length,0);
   cloudStatus();document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'')+' · '+nv+' vœu'+(nv>1?'x':'');
-  const v={home:vHome,list:vList,convoc:vConvoc,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet}[view];
+  const v={home:vHome,list:vList,convoc:vConvoc,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet,journal:vJournal}[view];
   document.getElementById('main').innerHTML=v();
   if(view==='list')renderList();
   if(view==='convoc')renderConvoc();
+  if(view==='journal'&&!J.loading&&J.rows===null)loadJournal();
 }
 
 /* ====================== ACCUEIL ====================== */
@@ -417,7 +418,7 @@ function vEmarg(){
 /* ====================== RÉGLAGES / IMPORT-EXPORT ====================== */
 function vSet(){
   const s=DB.settings;
-  return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées sur cet appareil et, si vous êtes connecté, sur votre serveur Supabase (région Union européenne : Irlande). N'enregistrez que ce qui est nécessaire à l'admission. Exportez de temps en temps une sauvegarde JSON.</div>${sbCard()}
+  return`<div class="banner"><b>Données personnelles (RGPD)</b> : les données sont stockées sur cet appareil et, si vous êtes connecté, sur votre serveur Supabase (région Union européenne : Irlande). N'enregistrez que ce qui est nécessaire à l'admission. Exportez de temps en temps une sauvegarde JSON.</div>${sbCard()}${jCard()}
   <h2>Listes</h2><div class="card"><label>Sites (un par ligne)<textarea id="sSites">${esc(s.sites.join('\n'))}</textarea></label><label>Sites où ont lieu les entretiens (un par ligne)<textarea id="sEnt" style="min-height:50px">${esc(s.sitesEntretien.join('\n'))}</textarea></label><div class="mut">Un site de formation absent de cette liste (ex. Meaux) est ramené sur son site de repli (Neuilly) pour l'entretien.</div><label>Formations (une par ligne)<textarea id="sForm">${esc(s.formations.join('\n'))}</textarea></label><label>Voies (une par ligne)<textarea id="sVoies">${esc(s.voies.join('\n'))}</textarea></label>
   <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
   <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
@@ -678,8 +679,16 @@ async function sbSync(manual){
       if(rsd){const lh=hh(DB.settings);if(replaced||(SS.sh&&lh===SS.sh)||(!SS.init&&!hadLocal)){if(hh(rsd)!==lh)DB.settings=migrate(rsd);SS.sh=hh(DB.settings)}}
       SY.pulled=Date.now();
     }
-    const now=new Date().toISOString(),up=[];
+    const now=new Date().toISOString(),up=[],jr=[];
     DB.cands.forEach(c=>{const h=hh(c);if(SS.map[c.id]!==h)up.push([c,h])});
+    const lids0=new Set(DB.cands.map(c=>c.id)),del0=Object.keys(SS.map).filter(id=>!lids0.has(id));
+    /* journal : état précédent connu du serveur, avant d'être écrasé (limité aux petites modifications) */
+    try{
+      if(up.length&&up.length<=50){const prev=await sbPrev(up.map(x=>x[0].id));up.forEach(([c])=>{const e=diffC(prev.get(c.id),c);if(e)jr.push(e)})}
+      else if(up.length)jr.push({candidat_id:null,candidat_label:up.length+' candidats',action:'Modification en masse',details:['Import ou modification de '+up.length+' candidats']});
+      if(del0.length&&del0.length<=50){const prev=await sbPrev(del0);del0.forEach(id=>{const p=prev.get(id);jr.push({candidat_id:id,candidat_label:p?labelOf(p):id,action:'Suppression',details:[]})})}
+      else if(del0.length)jr.push({candidat_id:null,candidat_label:del0.length+' candidats',action:'Suppression',details:['Suppression de '+del0.length+' candidats']});
+    }catch(e){SY.jerr=e.message}
     for(let i=0;i<up.length;i+=300){const ch=up.slice(i,i+300);
       await sbFetch('/rest/v1/candidats?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(ch.map(x=>({id:x[0].id,data:x[0],updated_at:now})))});
       ch.forEach(x=>{SS.map[x[0].id]=x[1]})}
@@ -689,10 +698,54 @@ async function sbSync(manual){
     if(!SS.cur&&up.length)SS.cur=now;
     const sh=hh(DB.settings);
     if(sh!==SS.sh){await sbFetch('/rest/v1/reglages?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id:1,data:DB.settings,updated_at:now}])});SS.sh=sh}
+    await sbJournal(jr);
     SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
     saveLocal();
   }catch(e){console.error(e);SY.err=e.message||String(e);SY.state=navigator.onLine?'err':'off-line';clearTimeout(SY.timer);SY.timer=setTimeout(()=>sbSync(false),30000)}
   finally{SY.busy=false;persistSS();cloudStatus();if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
+}
+
+/* ====================== JOURNAL DES MODIFICATIONS ====================== */
+function fv(f,v){if(empty(v)&&f[2]!=='check')return'—';if(f[2]==='check')return v?'Oui':'Non';if(f[2]==='date')return fr(v);return String(v)}
+function labelOf(c){return NOM(c)+' '+(c.prenom||'')+(c.num?' ('+c.num+')':'')}
+function diffC(o,n){
+  const lab=labelOf(n);
+  if(!o)return{candidat_id:n.id,candidat_label:lab,action:'Création',details:[n.voeux.length+' vœu(x)']};
+  const d=[];
+  CLIST.forEach(f=>{const a=o[f[0]],b=n[f[0]];if(cj(a)!==cj(b)&&!(empty(a)&&empty(b)))d.push(cLabel(f)+' : '+fv(f,a)+' → '+fv(f,b))});
+  const om=new Map((o.voeux||[]).map(v=>[v.id,v])),nm=new Map(n.voeux.map(v=>[v.id,v])),vl=v=>formShort(v.formation)+' ('+(v.voie||'')+')';
+  n.voeux.forEach(v=>{const p=om.get(v.id);if(!p){d.push('Vœu ajouté : '+vl(v));return}VLIST.forEach(f=>{const a=p[f[0]],b=v[f[0]];if(cj(a)!==cj(b)&&!(empty(a)&&empty(b)))d.push(vl(v)+' — '+f[1]+' : '+fv(f,a)+' → '+fv(f,b))})});
+  (o.voeux||[]).forEach(v=>{if(!nm.has(v.id))d.push('Vœu retiré : '+vl(v))});
+  return d.length?{candidat_id:n.id,candidat_label:lab,action:'Modification',details:d}:null;
+}
+async function sbPrev(ids){const m=new Map();for(let i=0;i<ids.length;i+=40){const ch=ids.slice(i,i+40);(await(await sbFetch('/rest/v1/candidats?select=id,data&id=in.('+ch.map(encodeURIComponent).join(',')+')')).json()).forEach(r=>m.set(r.id,r.data))}return m}
+async function sbJournal(entries){
+  if(!entries.length)return;
+  try{for(let i=0;i<entries.length;i+=100)await sbFetch('/rest/v1/journal',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(entries.slice(i,i+100))});SY.jerr=''}
+  catch(e){SY.jerr=e.message;console.warn('journal',e)}
+}
+let J={q:'',rows:null,err:'',loading:false,t:null};
+async function loadJournal(){
+  if(!SBS){J.rows=[];J.err='Connectez-vous pour consulter le journal.';return}
+  J.loading=true;J.err='';
+  try{const q=J.q.trim();J.rows=await(await sbFetch('/rest/v1/journal?select=at,user_email,candidat_label,action,details&order=at.desc&limit=200'+(q?'&candidat_label=ilike.'+encodeURIComponent('*'+q.replace(/[*,()]/g,' ')+'*'):''))).json()}
+  catch(e){J.rows=[];J.err=/404|42P01|journal/.test(e.message)?'Le journal n\'est pas encore activé : exécutez le script SQL « journal » dans Supabase (SQL Editor).':'Erreur : '+e.message}
+  J.loading=false;if(view==='journal'){const el=document.getElementById('jl');if(el)el.innerHTML=jRows()}
+}
+function jRows(){
+  if(J.loading&&!J.rows)return'<div class="card mut">Chargement…</div>';
+  if(J.err)return`<div class="banner">${esc(J.err)}</div>`;
+  if(!J.rows||!J.rows.length)return'<div class="card mut">Aucune modification enregistrée.</div>';
+  return`<div class="mut" style="margin:0 4px 6px">${J.rows.length} dernière${J.rows.length>1?'s':''} entrée${J.rows.length>1?'s':''}</div>`+J.rows.map(r=>{const d=new Date(r.at),dt=d.toLocaleDateString('fr-FR')+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),det=Array.isArray(r.details)?r.details:[];
+    return`<div class="card"><div><span class="badge ${r.action==='Suppression'?'bad':r.action==='Création'?'ok':''}">${esc(r.action)}</span><b>${esc(r.candidat_label||'')}</b></div><div class="mut">${esc(dt)} · ${esc((r.user_email||'').split('@')[0]||'—')}</div>${det.slice(0,8).map(x=>`<div style="font-size:13px;margin-top:3px">• ${esc(x)}</div>`).join('')}${det.length>8?`<div class="mut">+ ${det.length-8} autre(s)</div>`:''}</div>`}).join('');
+}
+function vJournal(){
+  return`<button class="btn sec sm noprint" onclick="go('set')">← Réglages</button><h2>Journal des modifications</h2><div class="mut" style="margin:0 4px 8px">Qui a modifié quoi, et quand. Les entrées ne peuvent pas être modifiées.</div>
+  <input type="search" placeholder="Rechercher un candidat (nom)" value="${esc(J.q)}" oninput="J.q=this.value;clearTimeout(J.t);J.t=setTimeout(loadJournal,400)">
+  <div id="jl" style="margin-top:10px">${jRows()}</div>`;
+}
+function jCard(){
+  return`<h2>Journal</h2><div class="card"><div class="mut">Historique des modifications faites par chaque utilisateur.</div><button class="btn sec" style="margin-top:10px" onclick="J.rows=null;go('journal')" ${SBS?'':'disabled style="opacity:.5"'}>Ouvrir le journal</button>${SBS?'':'<div class="mut" style="margin-top:6px">Connexion requise.</div>'}${SY.jerr?`<div class="mut" style="margin-top:6px;color:var(--bad)">Journal indisponible : ${esc(SY.jerr)}</div>`:''}</div>`;
 }
 function loginModal(){
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Connexion</h3><div class="mut">Connectez-vous pour retrouver vos données sur tous vos appareils (serveur sécurisé, Union européenne).</div>
