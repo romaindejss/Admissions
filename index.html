@@ -629,6 +629,7 @@ const SB_URL='https://xxmprgfsjzhmficgjxgh.supabase.co',SB_KEY='sb_publishable__
 const SBK='admissions-sb',SSK='admissions-sync';
 let SBS=null;try{SBS=JSON.parse(localStorage.getItem(SBK))}catch(e){}
 let SS={init:false,map:{},sh:''};try{const x=JSON.parse(localStorage.getItem(SSK));if(x&&x.map)SS=x}catch(e){}
+let SYM=300000;
 let SY={state:SBS?'idle':'off',busy:false,timer:null,last:0,pulled:0,again:false,err:''};
 const cj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const hh=o=>{const s=cj(o);let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return(h>>>0).toString(36)+'.'+s.length};
@@ -648,7 +649,7 @@ async function sbFetch(path,opt,retry){
   if(!r.ok)throw new Error('serveur '+r.status+' '+(await r.text()).slice(0,150));
   return r;
 }
-async function sbAll(t){const out=[];for(let o=0;;o+=1000){const a=await(await sbFetch('/rest/v1/'+t+'?select=id,data&order=id&limit=1000&offset='+o)).json();out.push(...a);if(a.length<1000)break}return out}
+async function sbAll(t,sel,filter){const out=[];for(let o=0;;o+=1000){const a=await(await sbFetch('/rest/v1/'+t+'?select='+(sel||'id,data,updated_at')+(filter||'')+'&order=id&limit=1000&offset='+o)).json();out.push(...a);if(a.length<1000)break}return out}
 function sbSchedule(){if(!SBS)return;clearTimeout(SY.timer);SY.state='dirty';cloudStatus();SY.timer=setTimeout(()=>sbSync(false),2000)}
 async function sbSync(manual){
   if(!SBS)return;
@@ -657,16 +658,22 @@ async function sbSync(manual){
   try{
     const doPull=manual||!SY.pulled||Date.now()-SY.pulled>60000,hadLocal=DB.cands.length>0;let replaced=false;
     if(doPull){
-      const rows=await sbAll('candidats'),rs=await sbAll('reglages'),cloud=new Map(rows.map(r=>[r.id,r.data])),first=!SS.init;
-      if(first&&cloud.size&&hadLocal){
-        if(confirm('Le serveur contient déjà '+cloud.size+' candidats.\n\nOK = utiliser les données du serveur (remplace celles de cet appareil).\nAnnuler = garder cet appareil et l\'envoyer en plus (risque de doublons).')){DB.cands=[];replaced=true}
+      const full=manual==='full'||!SS.cur||Date.now()-(SS.fullAt||0)>864e5;
+      /* pull incrémental : seulement les lignes modifiées depuis la dernière synchro + la liste des identifiants (pour détecter les suppressions) */
+      let rows,ids;
+      if(full){rows=await sbAll('candidats');ids=new Set(rows.map(r=>r.id));SS.fullAt=Date.now()}
+      else{const since=new Date(new Date(SS.cur).getTime()-SYM).toISOString();rows=await sbAll('candidats','id,data,updated_at','&updated_at=gt.'+encodeURIComponent(since));ids=new Set((await sbAll('candidats','id')).map(r=>r.id))}
+      rows.forEach(r=>{if(r.updated_at&&(!SS.cur||r.updated_at>SS.cur))SS.cur=r.updated_at});
+      const rs=await sbAll('reglages'),cloud=new Map(rows.map(r=>[r.id,r.data])),first=!SS.init;
+      if(first&&ids.size&&hadLocal){
+        if(confirm('Le serveur contient déjà '+ids.size+' candidats.\n\nOK = utiliser les données du serveur (remplace celles de cet appareil).\nAnnuler = garder cet appareil et l\'envoyer en plus (risque de doublons).')){DB.cands=[];replaced=true}
       }
       const local=new Map(DB.cands.map(c=>[c.id,c]));
       cloud.forEach((d,id)=>{const l=local.get(id),h=SS.map[id];
         if(!l){if(h)return;DB.cands.push(d);SS.map[id]=hh(d);return}
         if(h&&hh(l)===h){const ch=hh(d);if(ch!==h)DB.cands[DB.cands.indexOf(l)]=d;SS.map[id]=ch}
       });
-      DB.cands=DB.cands.filter(c=>{if(cloud.has(c.id))return true;const h=SS.map[c.id];if(h&&hh(c)===h){delete SS.map[c.id];return false}return true});
+      DB.cands=DB.cands.filter(c=>{if(ids.has(c.id))return true;const h=SS.map[c.id];if(h&&hh(c)===h){delete SS.map[c.id];return false}return true});
       const rsd=rs[0]&&rs[0].data;
       if(rsd){const lh=hh(DB.settings);if(replaced||(SS.sh&&lh===SS.sh)||(!SS.init&&!hadLocal)){if(hh(rsd)!==lh)DB.settings=migrate(rsd);SS.sh=hh(DB.settings)}}
       SY.pulled=Date.now();
@@ -679,6 +686,7 @@ async function sbSync(manual){
     const lids=new Set(DB.cands.map(c=>c.id)),del=Object.keys(SS.map).filter(id=>!lids.has(id));
     for(let i=0;i<del.length;i+=80){const ch=del.slice(i,i+80);
       await sbFetch('/rest/v1/candidats?id=in.('+ch.map(encodeURIComponent).join(',')+')',{method:'DELETE'});ch.forEach(id=>{delete SS.map[id]})}
+    if(!SS.cur&&up.length)SS.cur=now;
     const sh=hh(DB.settings);
     if(sh!==SS.sh){await sbFetch('/rest/v1/reglages?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id:1,data:DB.settings,updated_at:now}])});SS.sh=sh}
     SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
@@ -710,7 +718,7 @@ function sbLogout(){
 function sbCard(){
   if(!SBS)return`<h2>Synchronisation</h2><div class="card"><div class="mut">Non connecté : les données restent uniquement sur cet appareil.</div><button class="btn" style="margin-top:10px" onclick="loginModal()">Se connecter au serveur</button></div>`;
   const msg={ok:'À jour'+(SY.last?' · '+new Date(SY.last).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),sync:'Synchronisation en cours…',dirty:'Modifications en attente d\'envoi',err:'Erreur : '+esc(SY.err),'off-line':'Hors ligne : les modifications seront envoyées au retour du réseau',idle:'Connecté'}[SY.state]||'';
-  return`<h2>Synchronisation</h2><div class="card"><div>Connecté : <b>${esc(SBS.email)}</b></div><div class="mut" style="margin:4px 0 10px">${msg}</div><div class="row"><button class="btn" onclick="sbSync(true)">Synchroniser maintenant</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`;
+  return`<h2>Synchronisation</h2><div class="card"><div>Connecté : <b>${esc(SBS.email)}</b></div><div class="mut" style="margin:4px 0 10px">${msg}</div><div class="row"><button class="btn" onclick="sbSync('full')">Synchroniser maintenant</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`;
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SBS&&Date.now()-SY.last>30000)sbSync(true)});
 window.addEventListener('online',()=>{if(SBS)sbSync(true)});
