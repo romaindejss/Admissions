@@ -252,7 +252,7 @@ function render(){
 function vHome(){
   const cs=DB.cands;
   if(!cs.length)return`<div class="banner"><b>Bienvenue.</b> Aucun candidat pour l'instant. Importez l'export Parcoursup ci-dessous, ou ajoutez un candidat à la main.<br><br><b>Un candidat = une seule fiche</b> (un entretien, un site, une convocation), même s'il a demandé plusieurs formations : ses vœux sont listés dans sa fiche, avec une décision par formation.<br><br><b>Données :</b> elles restent uniquement sur cet appareil (rien n'est envoyé sur internet). Pensez à exporter une sauvegarde régulièrement (Réglages).</div>
-  <label class="btn" style="display:block;text-align:center;margin:0 0 10px;color:#fff;font-size:15px">Importer l'export Parcoursup (.xlsx)<input type="file" accept=".xlsx" style="display:none" onchange="psImport(this)"></label>
+  <label class="btn" style="display:block;text-align:center;margin:0 0 10px;color:#fff;font-size:15px">Importer l'export Parcoursup (.xlsx ou .csv)<input type="file" accept=".xlsx,.csv,.txt" style="display:none" onchange="psImport(this)"></label>
   <label class="btn sec" style="display:block;text-align:center;margin:0 0 10px;font-size:15px">Importer un fichier CSV<input type="file" accept=".csv,text/csv" style="display:none" onchange="importCSV(this)"></label>
   <button class="btn sec" style="width:100%" onclick="go('list');openForm()">+ Ajouter un candidat à la main</button>`;
   const vs=allV();
@@ -351,7 +351,7 @@ function vConvoc(){
   <div class="card noprint"><b>Format Parcoursup</b><div class="mut" style="margin:4px 0 8px">Même tableau que l'export Parcoursup (toutes les colonnes), réduit aux candidats du site. Choisissez le ou les fichiers .csv Parcoursup d'origine : l'application garde les lignes de ses candidats et rien n'est envoyé nulle part.</div>
   <label class="mut" style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" style="width:auto" ${PSX.all?'checked':''} onchange="PSX.all=this.checked;renderConvoc()"> Inclure aussi les candidats qui ont déjà une date d'entretien</label>
   <div class="row">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="psxPick(${i})">Extraire ${esc(shortSite(x))} — format Parcoursup</button>`).join('')}</div>
-  <input type="file" id="psxf" accept=".csv,.txt,text/csv" multiple hidden onchange="psxRun(this)"></div>`;
+  <input type="file" id="psxf" accept=".csv,.txt,.xlsx,text/csv" multiple hidden onchange="psxRun(this)"></div>`;
 }
 function renderConvoc(){
   const el=document.getElementById('cv');if(!el)return;
@@ -401,11 +401,13 @@ async function psxRun(inp){
   const msg=[];let k=0;
   for(const f of files){
     try{
-      const r=psxFilter(await f.arrayBuffer(),ok,known);
+      const isX=/\.xlsx$/i.test(f.name),r=isX?await psxXlsx(f,ok,known):psxFilter(await f.arrayBuffer(),ok,known);
+      if(isX)closeModal();
+      if(!r){msg.push(f.name+' : annulé');continue}
       msg.push(f.name+' : '+r.kept+' sur '+r.total+(r.kept?'':' (aucun)'));
-      if(r.kept){const name=f.name.replace(/\.(csv|txt)$/i,'')+'-'+shortSite(x).replace(/[^\w-]+/g,'-')+'.csv',b=new Blob([r.out],{type:'text/csv'});
+      if(r.kept){const name=f.name.replace(/\.(csv|txt|xlsx)$/i,'')+(r.sheet?'-'+r.sheet.replace(/[^\w-]+/g,'-'):'')+'-'+shortSite(x).replace(/[^\w-]+/g,'-')+'.csv',b=new Blob([r.out],{type:'text/csv'});
         setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)},500*k++)}
-    }catch(e){console.error(e);msg.push(f.name+' : '+(e.message||e))}
+    }catch(e){console.error(e);closeModal();msg.push(f.name+' : '+(e.message||e))}
   }
   toast(shortSite(x)+' — '+msg.join(' · ')+' · autres sites / déjà datés : voir le fichier source',9000);
 }
@@ -465,7 +467,7 @@ function vSet(){
   <div class="row"><label>Seuil de note (commission si ≤)<input id="sSeuil" type="number" step="0.5" value="${s.seuil}"></label><label>Délai de confirmation (jours)<input id="sDelai" type="number" value="${s.delai}"></label></div>
   <button class="btn" style="margin-top:10px" onclick="saveSet()">Enregistrer les réglages</button></div>
   <h2>Import Parcoursup</h2><div class="card"><div class="mut">Choisissez l'export Excel de Parcoursup (.xlsx). Les lignes d'un même candidat (une par vœu) sont regroupées en <b>une seule fiche</b> avec ses vœux. Seuls n° de candidat, nom, prénom, formation, voie et site sont conservés ; les candidats et vœux déjà présents ne sont pas écrasés.</div>
-  <label>Fichier Parcoursup (.xlsx)<input type="file" accept=".xlsx" onchange="psImport(this)"></label></div>
+  <label>Fichier Parcoursup (.xlsx ou .csv)<input type="file" accept=".xlsx,.csv,.txt" onchange="psImport(this)"></label></div>
   <h2>Import / export</h2><div class="card">
   <button class="btn sec" onclick="exportCSV(allV(),'candidats')">Exporter tous les candidats (CSV Excel, une ligne par vœu)</button>
   <label>Importer un CSV (mêmes colonnes que l'export ; rapprochement sur le N° candidat puis la formation)<input type="file" accept=".csv,text/csv" onchange="importCSV(this)"></label>
@@ -621,6 +623,7 @@ function busyMsg(m){const e=document.getElementById('busyMsg');if(e)e.textConten
 let PS=null;
 async function psImport(inp){
   const file=inp.files[0];inp.value='';if(!file)return;
+  if(/\.(csv|txt)$/i.test(file.name))return psImportCsv(file);
   if(typeof DecompressionStream==='undefined'){toast('Navigateur trop ancien pour lire un .xlsx : enregistrez la feuille en CSV');return}
   try{
     busy('Lecture de la structure du fichier…');
@@ -665,6 +668,106 @@ async function psScan(){
 }
 const formOf=f=>f.replace(/\s*[-–]\s*en apprentissage\s*$/i,'').trim();
 function voieOf(f){const v=DB.settings.voies;return /apprentissage/i.test(f)?(v.find(x=>/apprentissage/i.test(x))||'Apprentissage'):(v.find(x=>/initiale/i.test(x))||'Formation initiale')}
+
+/* ===== export au format Parcoursup depuis un classeur .xlsx (relu feuille par feuille) ===== */
+const colIdx=L=>{let n=0;for(const ch of L)n=n*26+ch.charCodeAt(0)-64;return n-1};
+const PSX_W={8364:128,8218:130,402:131,8222:132,8230:133,8224:134,8225:135,710:136,8240:137,352:138,8249:139,338:140,381:142,8216:145,8217:146,8220:147,8221:148,8226:149,8211:150,8212:151,732:152,8482:153,353:154,8250:155,339:156,382:158,376:159};
+function psxBytes(s){const o=new Uint8Array(s.length);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);o[i]=c<256?c:(PSX_W[c]||63)}return o}
+const psxHead=h=>{h=String(h||'');return/^_\d+$/.test(h)||/^Column\d+$/.test(h)?'':h.replace(/_\d+$/,'')};
+const psxQ=s=>/[;"\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+function psxKind(id,fm){
+  if(id===17)return'my';if(id>=14&&id<=16)return'd';if(id===22)return'dt';if(id>=18&&id<=21||id>=45&&id<=47)return't';
+  const c=fm[id];if(!c)return'';const z=c.replace(/"[^"]*"/g,'').replace(/\[[^\]]*\]/g,'').toLowerCase(),dt=/[dy]/.test(z),t=/h/.test(z);if(/mmm/.test(z)&&!/d/.test(z)&&!t)return'my';
+  return dt&&t?'dt':dt?'d':t?'t':'';
+}
+async function psxStyles(file,ents){
+  const e=ents['xl/styles.xml'];if(!e)return[];
+  const t=await readText(file,e),fm={};
+  [...t.matchAll(/<numFmt\b[^>]*>/g)].forEach(m=>{fm[attr(m[0],'numFmtId')]=unx(attr(m[0],'formatCode'))});
+  const cx=t.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/),out=[];
+  if(cx)[...cx[0].matchAll(/<xf\b[^>]*>/g)].forEach(m=>out.push(psxKind(+attr(m[0],'numFmtId')||0,fm)));
+  return out;
+}
+function psxSerial(v,k){
+  const n=+v;if(!isFinite(n))return String(v);
+  const d=new Date(Math.round((Date.UTC(1899,11,30)+n*86400000)/60000)*60000),p=x=>String(x).padStart(2,'0'),
+    D=p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1)+'/'+d.getUTCFullYear(),T=p(d.getUTCHours())+':'+p(d.getUTCMinutes());
+  if(k==='my')return['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][d.getUTCMonth()]+'-'+String(d.getUTCFullYear()).slice(2);
+  return k==='t'?T:k==='dt'?D+' '+T:D;
+}
+const PSX_E={'#NAME?':'#NOM?','#VALUE!':'#VALEUR!'};
+const psxNum=v=>{v=String(v);if(PSX_E[v])return PSX_E[v];if(/^-?\d*\.\d+(E[+-]?\d+)?$/i.test(v)){const n=parseFloat(parseFloat(v).toPrecision(12));return String(n).replace('.',',')}return v};
+let PSXW=null;
+function psxAsk(sheets){
+  return new Promise(res=>{
+    PSXW=res;
+    document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Format Parcoursup</h3><p class="mut">Dans quelle feuille du classeur se trouve le tableau Parcoursup (avec la colonne « Candidat - Code ») ?</p>
+    <select id="psxs">${sheets.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join('')}</select>
+    <div class="row" style="margin-top:14px"><button class="btn" onclick="psxChoose(true)">Extraire</button><button class="btn sec" onclick="psxChoose(false)">Annuler</button></div></div></div>`;
+  });
+}
+function psxChoose(ok){const v=ok?+document.getElementById('psxs').value:-1;const r=PSXW;PSXW=null;closeModal();if(r)r(v)}
+async function psxXlsx(file,ok,known){
+  if(typeof DecompressionStream==='undefined')throw new Error('navigateur trop ancien pour lire un .xlsx');
+  busy('Lecture du classeur…');
+  const ents=await zipEntries(file);
+  if(!ents['xl/workbook.xml'])throw new Error("ce n'est pas un classeur Excel (.xlsx)");
+  const wbx=await readText(file,ents['xl/workbook.xml']),rels=await readText(file,ents['xl/_rels/workbook.xml.rels']),relMap={};
+  [...rels.matchAll(/<Relationship\b[^>]*>/g)].forEach(m=>{relMap[attr(m[0],'Id')]=attr(m[0],'Target')});
+  const sheets=[...wbx.matchAll(/<sheet\b[^>]*>/g)].map(m=>{let tg=relMap[attr(m[0],'r:id')]||'';tg=tg.startsWith('/')?tg.slice(1):'xl/'+tg;return{name:unx(attr(m[0],'name')),path:tg,hdr:{}}}).filter(s=>ents[s.path]);
+  const need=new Set();
+  for(const s of sheets)await scanSheet(file,ents[s.path],(col,row,at,body)=>{if(row>1)return false;const v=cellVal(at,body);if(!v)return;s.hdr[col]=v;if(v.s!=null)need.add(v.s)});
+  const ss0=await sharedStrings(file,ents,need),hv=v=>String(v.s!=null?(ss0.get(v.s)||''):v.v);
+  const cand=sheets.filter(s=>{for(const c in s.hdr)if(norm(hv(s.hdr[c]))==='candidat - code'){s.code=c;return true}return false});
+  if(!cand.length)throw new Error('colonne « Candidat - Code » introuvable dans ce classeur');
+  let sh=cand[0];
+  if(cand.length>1){const i=await psxAsk(cand);if(i<0)return null;sh=cand[i]}
+  busy('Lecture de la feuille « '+sh.name+' »…');
+  const styles=await psxStyles(file,ents),codes=new Map(),needC=new Set();
+  await scanSheet(file,ents[sh.path],(col,row,at,body)=>{if(row<2||col!==sh.code)return;const v=cellVal(at,body);if(!v)return;codes.set(row,v);if(v.s!=null)needC.add(v.s)});
+  const ssC=await sharedStrings(file,ents,needC),keep=new Set();let total=0,other=0,absent=0;
+  codes.forEach((v,row)=>{const n=String(v.s!=null?(ssC.get(v.s)||''):v.v).trim();if(!n)return;total++;if(ok.has(n))keep.add(row);else if(known.has(n))other++;else absent++});
+  const maxc=Math.max(...Object.keys(sh.hdr).map(colIdx));
+  const cells=new Map(),need2=new Set();
+  if(keep.size)await scanSheet(file,ents[sh.path],(col,row,at,body)=>{
+    if(!keep.has(row)||body==null)return;
+    const v=cellVal(at,body);if(!v)return;
+    let r=cells.get(row);if(!r){r=[];cells.set(row,r)}
+    const t=(at.match(/ t="(\w+)"/)||[])[1],st=(at.match(/ s="(\d+)"/)||[])[1];
+    r[colIdx(col)]=v.s!=null?{s:v.s}:{v:v.v,k:t?'':(styles[+st]||'')};if(v.s!=null)need2.add(v.s);
+  });
+  const ss=await sharedStrings(file,ents,need2),H=[];
+  for(let i=0;i<=maxc;i++){const c=Object.keys(sh.hdr).find(k=>colIdx(k)===i);H.push(c?psxHead(hv(sh.hdr[c])):'')}
+  const lines=[H.map(psxQ).join(';')];
+  [...keep].sort((a,b)=>a-b).forEach(row=>{
+    const r=cells.get(row)||[],o=[];
+    for(let i=0;i<=maxc;i++){const c=r[i];o.push(!c?'':c.s!=null?(ss.get(c.s)||''):c.k?psxSerial(c.v,c.k):psxNum(c.v))}
+    lines.push(o.map(x=>psxQ(String(x).trim()===''&&x===''?'':x)).join(';'));
+  });
+  const t=lines.join('\r\n')+'\r\n';
+  return{out:psxBytes(t),kept:keep.size,other,absent,total,sheet:sh.name};
+}
+
+/* ===== import Parcoursup depuis un .csv (export brut) ===== */
+async function psImportCsv(file){
+  try{
+    busy('Lecture du fichier CSV…');
+    const buf=new Uint8Array(await file.arrayBuffer());let t;
+    try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('windows-1252').decode(buf)}
+    const rows=parseCSV(t);if(rows.length<2)throw new Error('fichier vide');
+    const idx={};rows[0].forEach((h,i)=>{const n=norm(h);for(const k in PS_COLS)if(n===PS_COLS[k]&&idx[k]==null)idx[k]=i});
+    if(!['num','nom','prenom','form'].every(k=>idx[k]!=null))throw new Error("colonnes introuvables (attendues : Candidat - Code, Candidat - Nom, Candidat - Prénom, Formation d'inscription - Libellé)");
+    const recs=[];let skipped=0;
+    for(let r=1;r<rows.length;r++){
+      const f=rows[r],g=k=>idx[k]==null?'':String(f[idx[k]]||'').trim(),num=g('num');
+      if(!num){skipped++;continue}
+      const st=new Set();f.forEach(x=>{if(/^Site de .+\(\d{2,3}\)$/.test(x.trim()))st.add(x.trim())});
+      recs.push({num,nom:g('nom'),prenom:g('prenom'),form:g('form'),gcode:g('gcode'),fcode:g('fcode'),glib:g('glib'),site:st.size===1?[...st][0]:''});
+    }
+    if(!recs.length)throw new Error('aucun candidat trouvé dans ce fichier (pas de ligne avec formation d\'inscription ?)');
+    PS={file,sheets:[{name:file.name}],cur:0,recs,skipped};psPreview();
+  }catch(e){closeModal();console.error(e);toast('Import impossible : '+(e.message||e))}
+}
 function psGroups(){const m=new Map();PS.recs.forEach(r=>{const k=r.gcode||r.form;let g=m.get(k);if(!g){g={key:k,form:r.form,gcode:r.gcode,fcode:r.fcode,n:0,det:{},none:0};m.set(k,g)}g.n++;if(r.site)g.det[r.site]=(g.det[r.site]||0)+1;else g.none++});return[...m.values()].sort((a,b)=>by(a.form,b.form)||by(a.gcode,b.gcode))}
 /* ====================== SYNCHRONISATION SUPABASE (serveur UE) ====================== */
 /* Clé publique (publishable) : sans danger dans le navigateur. L'accès aux données exige une connexion + règles RLS côté serveur. */
