@@ -235,7 +235,7 @@ let E={site:'',formation:'',voie:'',date:'',lieu:''};
 let CV={site:'',etat:'',date:''};
 const TABS=[['home','🏠','Accueil'],['list','👥','Candidats'],['convoc','✉️','Convoc.'],['comm','⚖️','Commis.'],['peda','🎓','Péda'],['emarg','✍️','Émarg.'],['set','⚙️','Réglages']];
 function go(v){view=v;render();window.scrollTo(0,0)}
-function toast(m){const t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(m)+'</div>';clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',2800)}
+function toast(m,ms){const t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(m)+'</div>';clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',ms||2800)}
 
 function render(){
   document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')"><span>${t[1]}</span>${t[2]}</button>`).join('');
@@ -347,7 +347,11 @@ function vConvoc(){
   <label>État<select onchange="setCV('etat',this.value)"><option value="">Tous</option><option value="sans" ${CV.etat==='sans'?'selected':''}>À convoquer (sans date)</option><option value="avec" ${CV.etat==='avec'?'selected':''}>Avec date</option></select></label>
   <label>Date d'entretien<select onchange="setCV('date',this.value)"><option value="">Toutes</option>${dates.map(d=>`<option value="${d}" ${CV.date===d?'selected':''}>${fr(d)}</option>`).join('')}</select></label></div></div>
   <div id="cv" style="margin-top:10px"></div>
-  <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} · à convoquer (${DB.cands.filter(c=>c.site===x&&!c.dateEntretien).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>`;
+  <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} · à convoquer (${DB.cands.filter(c=>c.site===x&&!c.dateEntretien).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>
+  <div class="card noprint"><b>Format Parcoursup</b><div class="mut" style="margin:4px 0 8px">Même tableau que l'export Parcoursup (toutes les colonnes), réduit aux candidats du site. Choisissez le ou les fichiers .csv Parcoursup d'origine : l'application garde les lignes de ses candidats et rien n'est envoyé nulle part.</div>
+  <label class="mut" style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" style="width:auto" ${PSX.all?'checked':''} onchange="PSX.all=this.checked;renderConvoc()"> Inclure aussi les candidats qui ont déjà une date d'entretien</label>
+  <div class="row">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="psxPick(${i})">Extraire ${esc(shortSite(x))} — format Parcoursup</button>`).join('')}</div>
+  <input type="file" id="psxf" accept=".csv,.txt,text/csv" multiple hidden onchange="psxRun(this)"></div>`;
 }
 function renderConvoc(){
   const el=document.getElementById('cv');if(!el)return;
@@ -367,6 +371,44 @@ function convCSV(r,name){
 function exportConv(){convCSV(convList(),'convocations')}
 /* un fichier CSV par site d'entretien : candidats sans date, à convoquer */
 function exportConvSite(i){const x=DB.settings.sitesEntretien[i],l=DB.cands.filter(c=>c.site===x&&!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));if(!l.length){toast('Aucun candidat à convoquer pour ce site');return}convCSV(l,'a-convoquer-'+shortSite(x).replace(/[^\w-]+/g,'-'))}
+
+/* ===== export au format Parcoursup : on garde les lignes d'origine, octet pour octet ===== */
+let PSX={i:0,all:false};
+function psxPick(i){PSX.i=i;document.getElementById('psxf').click()}
+function psxSplit(rec,d){const o=[];let f='',q=false;for(let i=0;i<rec.length;i++){const c=rec[i];if(q){if(c==='"'){if(rec[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){o.push(f);f=''}else f+=c}o.push(f);return o}
+function psxFilter(buf,ok,known){
+  const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+  const eol=s.indexOf('\r\n')>=0?'\r\n':'\n',recs=[];let st=0,q=false;
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c===34)q=!q;else if(c===10&&!q){let e=i;if(s.charCodeAt(e-1)===13)e--;recs.push(s.slice(st,e));st=i+1}}
+  if(st<s.length)recs.push(s.slice(st).replace(/\r$/,''));
+  if(recs.length<2)throw new Error('fichier vide');
+  const h0=recs[0].replace(/^\xEF\xBB\xBF/,''),d=h0.split(';').length>=h0.split(',').length?';':',',hd=psxSplit(h0,d);
+  const k=hd.findIndex(x=>norm(x)==='candidat - code');
+  if(k<0)throw new Error('colonne « Candidat - Code » introuvable (est-ce bien un export Parcoursup ?)');
+  const keep=[recs[0]];let other=0,absent=0,total=0;
+  for(let i=1;i<recs.length;i++){
+    const r=recs[i];if(!r.trim())continue;total++;
+    const f=r.indexOf('"')<0?r.split(d):psxSplit(r,d),n=String(f[k]||'').trim();
+    if(ok.has(n))keep.push(r);else if(known.has(n))other++;else absent++;
+  }
+  const t=keep.join(eol)+eol,out=new Uint8Array(t.length);for(let i=0;i<t.length;i++)out[i]=t.charCodeAt(i)&255;
+  return{out,kept:keep.length-1,other,absent,total};
+}
+async function psxRun(inp){
+  const files=[...inp.files];inp.value='';if(!files.length)return;
+  const x=DB.settings.sitesEntretien[PSX.i],ok=new Set(),known=new Set();
+  DB.cands.forEach(c=>{if(!c.num)return;const n=String(c.num).trim();known.add(n);if(c.site===x&&(PSX.all||!c.dateEntretien))ok.add(n)});
+  const msg=[];let k=0;
+  for(const f of files){
+    try{
+      const r=psxFilter(await f.arrayBuffer(),ok,known);
+      msg.push(f.name+' : '+r.kept+' sur '+r.total+(r.kept?'':' (aucun)'));
+      if(r.kept){const name=f.name.replace(/\.(csv|txt)$/i,'')+'-'+shortSite(x).replace(/[^\w-]+/g,'-')+'.csv',b=new Blob([r.out],{type:'text/csv'});
+        setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)},500*k++)}
+    }catch(e){console.error(e);msg.push(f.name+' : '+(e.message||e))}
+  }
+  toast(shortSite(x)+' — '+msg.join(' · ')+' · autres sites / déjà datés : voir le fichier source',9000);
+}
 function exportConvSites(){
   const list=DB.cands.filter(c=>!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
   const groups=DB.settings.sitesEntretien.map(x=>[x,list.filter(c=>c.site===x)]).concat([['',list.filter(c=>!DB.settings.sitesEntretien.includes(c.site))]]).filter(g=>g[1].length);
