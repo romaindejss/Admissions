@@ -166,7 +166,7 @@ const NOM=c=>(c.nom||'').toUpperCase();
 
 /* ====================== RÈGLES ====================== */
 const STATUTS=['Entretien à décider','En commission','Liste complémentaire','Attente confirmation','Inscription en cours','Inscrit – complet','Clos – désisté','Clos – non admis'];
-const ALERTES=['Site à choisir','Fiche manquante','Fiche à contrôler','Fiche non conforme','À passer en commission','Confirmation en retard','Paiement en attente','Pièces à relancer'];
+const ALERTES=['Site à choisir','Fiche à contrôler','Fiche non conforme','À passer en commission','Confirmation en retard','Paiement en attente','Pièces à relancer'];
 const sitesOf=c=>[...new Set(c.voeux.map(v=>v.site).filter(Boolean))];
 const multiSite=c=>new Set(c.voeux.map(v=>siteE(v.site)).filter(Boolean)).size>1;
 /* niveau candidat (entretien) */
@@ -174,7 +174,6 @@ function inComm(c){const n=num(c.note);return(n!==null&&n<=DB.settings.seuil)||!
 function alerteE(c){
   const t=today();
   if(multiSite(c)&&!c.siteChoisi)return'Site à choisir';
-  if(!c.ficheRecue&&c.dateEntretien&&c.dateEntretien<=t)return'Fiche manquante';
   if(c.ficheRecue&&!c.ficheConforme)return'Fiche à contrôler';
   if(c.ficheConforme==='Non'||c.ficheConforme==='À corriger')return'Fiche non conforme';
   return'';
@@ -207,7 +206,7 @@ const C_FIELDS=[
  ['num','N° candidat','text'],['nom','Nom','text'],['prenom','Prénom','text'],
  ['circuit','Circuit','select',['Parcoursup','Hors Parcoursup']],
  {g:'Entretien (un seul, pour toutes les formations)'},
- ['site',"Site de l'entretien",'select','sitesEntretien'],['dateEntretien','Date entretien','date'],['ficheRecue','Fiche d\'entretien reçue','check'],
+ ['site',"Site de l'entretien",'select','sitesEntretien'],['ficheRecue','Fiche d\'entretien reçue','check'],
  ['ficheConforme','Fiche conforme ?','select',['Oui','Non','À corriger']],
  ['note','Note /20','num'],['vigilance','Point de vigilance','check'],['motifVigilance','Motif de vigilance','textarea'],
  ['noteRetenue','Note retenue en commission','num'],['remarques','Remarques','textarea']
@@ -258,12 +257,12 @@ function vHome(){
   const vs=allV();
   const st=STATUTS.map(s=>[s,vs.filter(x=>statut(x.v)===s).length]);
   const al=ALERTES.map(a=>[a,cs.filter(c=>alertes(c).includes(a)).length]).filter(x=>x[1]);
-  const sans=cs.filter(c=>!c.dateEntretien).length;
+  const sans=cs.filter(c=>!c.site).length;
   const rows=(list,get,cols)=>list.map(x=>{const r=vs.filter(y=>get(y)===x);return`<tr><td>${esc(x)||'—'}</td><td>${r.length}</td><td>${r.filter(y=>y.v.decision==='Admis').length}</td><td>${r.filter(y=>y.v.reponse==='Confirme').length}</td><td>${r.filter(y=>statut(y.v)==='Inscrit – complet').length}</td></tr>`}).join('');
   const hdrV='<tr><th></th><th>Vœux</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>';
   const siteList=DB.settings.sitesEntretien.concat(cs.some(c=>!c.site)?['']:[]);
-  const siteTab=`<tr><th></th><th>Candidats</th><th>Convoqués</th><th>À convoquer</th></tr>`+siteList.map(x=>{const r=cs.filter(c=>(c.site||'')===x);return`<tr><td>${esc(x)||'(sans site)'}</td><td>${r.length}</td><td>${r.filter(c=>c.dateEntretien).length}</td><td>${r.filter(c=>!c.dateEntretien).length}</td></tr>`}).join('');
-  return`<div class="grid"><div class="stat"><b>${cs.length}</b><span>Candidats (1 entretien chacun)</span></div><div class="stat"><b>${vs.length}</b><span>Vœux (formations demandées)</span></div><button class="stat w" onclick="CV={site:'',etat:'sans',date:''};go('convoc')"><b>${sans}</b><span>À convoquer (sans date)</span></button></div>
+  const siteTab=`<tr><th></th><th>Candidats</th></tr>`+siteList.map(x=>{const r=cs.filter(c=>(c.site||'')===x);return`<tr><td>${esc(x)||'(sans site)'}</td><td>${r.length}</td></tr>`}).join('');
+  return`<div class="grid"><div class="stat"><b>${cs.length}</b><span>Candidats (1 entretien chacun)</span></div><div class="stat"><b>${vs.length}</b><span>Vœux (formations demandées)</span></div><button class="stat w" onclick="CV={site:'__',etat:'',date:''};go('convoc')"><b>${sans}</b><span>Sans site d'entretien</span></button></div>
   <h2>À traiter <span class="mut">(candidats concernés)</span></h2>${al.length?'<div class="grid">'+al.map(a=>`<button class="stat w" onclick="filt('alerte','${esc(a[0])}')"><b>${a[1]}</b><span>${esc(a[0])}</span></button>`).join('')+'</div>':'<div class="card">Aucune alerte ✓</div>'}
   <h2>Par statut <span class="mut">(vœux)</span></h2><div class="grid">${st.map(s=>`<button class="stat" onclick="filt('statut','${esc(s[0])}')"><b>${s[1]}</b><span>${esc(s[0])}</span></button>`).join('')}</div>
   <h2>Par site d'entretien</h2><div class="card scroll"><table>${siteTab}</table></div>
@@ -288,7 +287,7 @@ function filtered(){
 function renderList(){
   const r=filtered(),el=document.getElementById('list');if(!el)return;
   const shown=r.slice(0,LIM);
-  el.innerHTML=(r.length?`<div class="mut" style="margin:0 4px 6px">${r.length} candidat${r.length>1?'s':''}${r.length>LIM?' · '+LIM+' affichés':''}</div>`:'<div class="card mut">Aucun candidat.</div>')+shown.map(c=>{const al=alertes(c);return`<div class="card cand${al.length?' al':''}" onclick="openForm('${c.id}')"><div class="t">${esc(NOM(c))} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">Entretien : <b>${esc(c.site?shortSite(c.site):'site à définir')}</b> · ${c.dateEntretien?fr(c.dateEntretien):'pas de date'}${num(c.note)!==null?` · <span style="color:${num(c.note)<=DB.settings.seuil?'var(--bad)':'var(--ok)'}">${esc(c.note)}/20</span>`:''}</div>${c.voeux.map(v=>`<div class="s">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''} — <i>${esc(statut(v))}</i></div>`).join('')}<div style="margin-top:4px">${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}${inComm(c)?'<span class="badge bad">Commission</span>':''}</div></div>`}).join('')+(r.length>LIM?`<button class="btn sec" style="width:100%" onclick="LIM+=150;renderList()">Afficher plus</button>`:'');
+  el.innerHTML=(r.length?`<div class="mut" style="margin:0 4px 6px">${r.length} candidat${r.length>1?'s':''}${r.length>LIM?' · '+LIM+' affichés':''}</div>`:'<div class="card mut">Aucun candidat.</div>')+shown.map(c=>{const al=alertes(c);return`<div class="card cand${al.length?' al':''}" onclick="openForm('${c.id}')"><div class="t">${esc(NOM(c))} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">Entretien : <b>${esc(c.site?shortSite(c.site):'site à définir')}</b>${num(c.note)!==null?` · <span style="color:${num(c.note)<=DB.settings.seuil?'var(--bad)':'var(--ok)'}">${esc(c.note)}/20</span>`:''}</div>${c.voeux.map(v=>`<div class="s">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''} — <i>${esc(statut(v))}</i></div>`).join('')}<div style="margin-top:4px">${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}${inComm(c)?'<span class="badge bad">Commission</span>':''}</div></div>`}).join('')+(r.length>LIM?`<button class="btn sec" style="width:100%" onclick="LIM+=150;renderList()">Afficher plus</button>`:'');
 }
 
 /* ----- fiche candidat ----- */
@@ -336,44 +335,38 @@ function delCand(id){if(!confirm('Supprimer définitivement ce candidat et tous 
 
 /* ====================== CONVOCATIONS (1 par candidat) ====================== */
 function convList(){
-  return DB.cands.filter(c=>(!CV.site||(CV.site==='__'?!c.site:c.site===CV.site))&&(CV.etat!=='sans'||!c.dateEntretien)&&(CV.etat!=='avec'||c.dateEntretien)&&(!CV.date||c.dateEntretien===CV.date)).sort((a,b)=>by(a.dateEntretien||'9999',b.dateEntretien||'9999')||by(a.nom,b.nom)||by(a.prenom,b.prenom));
+  return DB.cands.filter(c=>(!CV.site||(CV.site==='__'?!c.site:c.site===CV.site))&&true).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
 }
-function setCV(k,v){CV[k]=v;if(k==='site')CV.date='';CLIM2=100;render()}
+function setCV(k,v){CV[k]=v;CLIM2=100;render()}
 function vConvoc(){
-  const base=DB.cands.filter(c=>!CV.site||(CV.site==='__'?!c.site:c.site===CV.site));
-  const dates=[...new Set(base.map(c=>c.dateEntretien).filter(Boolean))].sort();
-  return`<div class="mut" style="margin:0 4px 8px">Une seule convocation par candidat, pour tous ses vœux. Choisissez le site et la date de l'entretien directement dans la liste. Les candidats dont les vœux sont sur plusieurs sites sont surlignés tant que le site n'est pas choisi.</div>
-  <div class="noprint"><div class="row"><label>Site de l'entretien<select onchange="setCV('site',this.value)"><option value="">Tous</option>${DB.settings.sitesEntretien.map(x=>`<option ${CV.site===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="__" ${CV.site==='__'?'selected':''}>(sans site)</option></select></label>
-  <label>État<select onchange="setCV('etat',this.value)"><option value="">Tous</option><option value="sans" ${CV.etat==='sans'?'selected':''}>À convoquer (sans date)</option><option value="avec" ${CV.etat==='avec'?'selected':''}>Avec date</option></select></label>
-  <label>Date d'entretien<select onchange="setCV('date',this.value)"><option value="">Toutes</option>${dates.map(d=>`<option value="${d}" ${CV.date===d?'selected':''}>${fr(d)}</option>`).join('')}</select></label></div></div>
+  return`<div class="mut" style="margin:0 4px 8px">Une seule convocation par candidat, pour tous ses vœux. Choisissez le site de l'entretien directement dans la liste. Les candidats dont les vœux sont sur plusieurs sites sont surlignés tant que le site n'est pas choisi.</div>
+  <div class="noprint"><div class="row"><label>Site de l'entretien<select onchange="setCV('site',this.value)"><option value="">Tous</option>${DB.settings.sitesEntretien.map(x=>`<option ${CV.site===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="__" ${CV.site==='__'?'selected':''}>(sans site)</option></select></label></div></div>
   <div id="cv" style="margin-top:10px"></div>
-  <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} · à convoquer (${DB.cands.filter(c=>c.site===x&&!c.dateEntretien).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>
-  <div class="card noprint"><b>Format Parcoursup</b><div class="mut" style="margin:4px 0 8px">Même tableau que l'export Parcoursup (toutes les colonnes), réduit aux candidats du site. Choisissez le ou les fichiers .csv Parcoursup d'origine : l'application garde les lignes de ses candidats et rien n'est envoyé nulle part.</div>
-  <label class="mut" style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" style="width:auto" ${PSX.all?'checked':''} onchange="PSX.all=this.checked;renderConvoc()"> Inclure aussi les candidats qui ont déjà une date d'entretien</label>
-  <div class="row">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="psxPick(${i})">Extraire ${esc(shortSite(x))} — format Parcoursup</button>`).join('')}</div>
+  <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} (${DB.cands.filter(c=>c.site===x).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>
+  <div class="card noprint"><b>Format Parcoursup</b><div class="mut" style="margin:4px 0 8px">Même tableau que l'export Parcoursup (toutes les colonnes), réduit aux candidats d'un site. Choisissez le ou les fichiers Parcoursup d'origine (.csv ou .xlsx) : l'application garde les lignes de ses candidats et rien n'est envoyé nulle part.</div>
+  <div class="row">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="psxPick(${i})">Extraire ${esc(shortSite(x))} (${DB.cands.filter(c=>c.site===x).length}) — format Parcoursup</button>`).join('')}</div>
   <input type="file" id="psxf" accept=".csv,.txt,.xlsx,text/csv" multiple hidden onchange="psxRun(this)"></div>`;
 }
 function renderConvoc(){
   const el=document.getElementById('cv');if(!el)return;
-  const r=convList(),shown=r.slice(0,CLIM2),sans=r.filter(c=>!c.dateEntretien).length,multi=r.filter(multiSite).length,tv=r.filter(c=>multiSite(c)&&!c.siteChoisi&&c.site).length;
-  el.innerHTML=`<div class="mut" style="margin:0 4px 6px">${r.length} convocation${r.length>1?'s':''} · ${sans} sans date${multi?' · '+multi+' avec vœux sur plusieurs sites':''}</div>${tv?`<button class="btn sec sm noprint" style="margin:0 0 8px" onclick="valAll()">✓ Valider les ${tv} sites proposés de cette liste</button>`:''}
-  ${shown.map(c=>{const flag=multiSite(c)&&!c.siteChoisi;return`<div class="card"><div><b>${esc(NOM(c))}</b> ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div>${c.voeux.map(v=>`<div class="mut">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''}</div>`).join('')}<div class="row" style="margin-top:6px"><label>Site de l'entretien<select class="${flag?'flag':''}" onchange="setCS('${c.id}',this.value,this)"><option value=""></option>${optsOf('sitesEntretien',c.site).map(x=>`<option value="${esc(x)}" ${x===c.site?'selected':''}>${esc(shortSite(x))}</option>`).join('')}</select></label><label>Date<input type="date" value="${esc(c.dateEntretien)}" onchange="setCD('${c.id}',this.value)"></label></div>${flag&&c.site?`<button class="btn sm noprint" style="margin-top:8px" onclick="valSite('${c.id}')">✓ Valider ${esc(shortSite(c.site))}</button>`:''}</div>`}).join('')||'<div class="card mut">Aucun candidat.</div>'}`+(r.length>CLIM2?`<button class="btn sec noprint" style="width:100%" onclick="CLIM2+=100;renderConvoc()">Afficher plus</button>`:'');
+  const r=convList(),shown=r.slice(0,CLIM2),multi=r.filter(multiSite).length,tv=r.filter(c=>multiSite(c)&&!c.siteChoisi&&c.site).length;
+  el.innerHTML=`<div class="mut" style="margin:0 4px 6px">${r.length} convocation${r.length>1?'s':''}${multi?' · '+multi+' avec vœux sur plusieurs sites':''}</div>${tv?`<button class="btn sec sm noprint" style="margin:0 0 8px" onclick="valAll()">✓ Valider les ${tv} sites proposés de cette liste</button>`:''}
+  ${shown.map(c=>{const flag=multiSite(c)&&!c.siteChoisi;return`<div class="card"><div><b>${esc(NOM(c))}</b> ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div>${c.voeux.map(v=>`<div class="mut">• ${esc(formShort(v.formation))} · ${esc(v.voie)}${v.site?' · '+esc(shortSite(v.site)):''}</div>`).join('')}<div class="row" style="margin-top:6px"><label>Site de l'entretien<select class="${flag?'flag':''}" onchange="setCS('${c.id}',this.value,this)"><option value=""></option>${optsOf('sitesEntretien',c.site).map(x=>`<option value="${esc(x)}" ${x===c.site?'selected':''}>${esc(shortSite(x))}</option>`).join('')}</select></label></div>${flag&&c.site?`<button class="btn sm noprint" style="margin-top:8px" onclick="valSite('${c.id}')">✓ Valider ${esc(shortSite(c.site))}</button>`:''}</div>`}).join('')||'<div class="card mut">Aucun candidat.</div>'}`+(r.length>CLIM2?`<button class="btn sec noprint" style="width:100%" onclick="CLIM2+=100;renderConvoc()">Afficher plus</button>`:'');
 }
 function valSite(id){byId(id).siteChoisi=true;save();renderConvoc()}
 function valAll(){const l=convList().filter(c=>multiSite(c)&&!c.siteChoisi&&c.site);if(!confirm('Valider le site proposé pour ces '+l.length+' candidats ? (la liste affichée, selon les filtres actuels)'))return;l.forEach(c=>c.siteChoisi=true);save();renderConvoc();toast(l.length+' sites validés')}
 function setCS(id,val,el){const c=byId(id);c.site=val;if(val)c.siteChoisi=true;save();if(el)el.classList.remove('flag')}
-function setCD(id,val){byId(id).dateEntretien=val;save()}
 function convCSV(r,name){
-  const head=['N° candidat','Nom','Prénom',"Site de l'entretien","Date de l'entretien",'Nombre de vœux','Formations demandées','Sites des formations'];
-  const rows=r.map(c=>[c.num,NOM(c),c.prenom,c.site,fr(c.dateEntretien),c.voeux.length,c.voeux.map(v=>formShort(v.formation)+' ('+v.voie+')').join(' + '),sitesOf(c).map(shortSite).join(' + ')]);
+  const head=['N° candidat','Nom','Prénom',"Site de l'entretien",'Nombre de vœux','Formations demandées','Sites des formations'];
+  const rows=r.map(c=>[c.num,NOM(c),c.prenom,c.site,c.voeux.length,c.voeux.map(v=>formShort(v.formation)+' ('+v.voie+')').join(' + '),sitesOf(c).map(shortSite).join(' + ')]);
   download(name+'-'+today()+'.csv','text/csv;charset=utf-8','\ufeff'+[head].concat(rows).map(x=>x.map(csvCell).join(';')).join('\r\n'));
 }
 function exportConv(){convCSV(convList(),'convocations')}
 /* un fichier CSV par site d'entretien : candidats sans date, à convoquer */
-function exportConvSite(i){const x=DB.settings.sitesEntretien[i],l=DB.cands.filter(c=>c.site===x&&!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));if(!l.length){toast('Aucun candidat à convoquer pour ce site');return}convCSV(l,'a-convoquer-'+shortSite(x).replace(/[^\w-]+/g,'-'))}
+function exportConvSite(i){const x=DB.settings.sitesEntretien[i],l=DB.cands.filter(c=>c.site===x).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));if(!l.length){toast('Aucun candidat pour ce site');return}convCSV(l,'a-convoquer-'+shortSite(x).replace(/[^\w-]+/g,'-'))}
 
 /* ===== export au format Parcoursup : on garde les lignes d'origine, octet pour octet ===== */
-let PSX={i:0,all:false};
+let PSX={i:0};
 function psxPick(i){PSX.i=i;document.getElementById('psxf').click()}
 function psxSplit(rec,d){const o=[];let f='',q=false;for(let i=0;i<rec.length;i++){const c=rec[i];if(q){if(c==='"'){if(rec[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){o.push(f);f=''}else f+=c}o.push(f);return o}
 function psxFilter(buf,ok,known){
@@ -396,8 +389,8 @@ function psxFilter(buf,ok,known){
 }
 async function psxRun(inp){
   const files=[...inp.files];inp.value='';if(!files.length)return;
-  const x=DB.settings.sitesEntretien[PSX.i],ok=new Set(),known=new Set();
-  DB.cands.forEach(c=>{if(!c.num)return;const n=String(c.num).trim();known.add(n);if(c.site===x&&(PSX.all||!c.dateEntretien))ok.add(n)});
+  const ALL=false,x=DB.settings.sitesEntretien[PSX.i],lab=shortSite(x),ok=new Set(),known=new Set();
+  DB.cands.forEach(c=>{if(!c.num)return;const n=String(c.num).trim();known.add(n);if(c.site===x)ok.add(n)});
   const msg=[];let k=0;
   for(const f of files){
     try{
@@ -405,14 +398,14 @@ async function psxRun(inp){
       if(isX)closeModal();
       if(!r){msg.push(f.name+' : annulé');continue}
       msg.push(f.name+' : '+r.kept+' sur '+r.total+(r.kept?'':' (aucun)'));
-      if(r.kept){const name=f.name.replace(/\.(csv|txt|xlsx)$/i,'')+(r.sheet?'-'+r.sheet.replace(/[^\w-]+/g,'-'):'')+'-'+shortSite(x).replace(/[^\w-]+/g,'-')+'.csv',b=new Blob([r.out],{type:'text/csv'});
+      if(r.kept){const name=f.name.replace(/\.(csv|txt|xlsx)$/i,'')+(r.sheet?'-'+r.sheet.replace(/[^\w-]+/g,'-'):'')+'-'+(ALL?'tous-les-sites':shortSite(x).replace(/[^\w-]+/g,'-'))+'.csv',b=new Blob([r.out],{type:'text/csv'});
         setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)},500*k++)}
     }catch(e){console.error(e);closeModal();msg.push(f.name+' : '+(e.message||e))}
   }
-  toast(shortSite(x)+' — '+msg.join(' · ')+' · autres sites / déjà datés : voir le fichier source',9000);
+  toast(lab+' — '+msg.join(' · '),9000);
 }
 function exportConvSites(){
-  const list=DB.cands.filter(c=>!c.dateEntretien).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
+  const list=DB.cands.slice().sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
   const groups=DB.settings.sitesEntretien.map(x=>[x,list.filter(c=>c.site===x)]).concat([['',list.filter(c=>!DB.settings.sitesEntretien.includes(c.site))]]).filter(g=>g[1].length);
   if(!groups.length){toast('Aucun candidat à convoquer');return}
   groups.forEach((g,i)=>setTimeout(()=>convCSV(g[1],'a-convoquer-'+(g[0]?shortSite(g[0]).replace(/[^\w-]+/g,'-'):'sans-site')),i*500));
