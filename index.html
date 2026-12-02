@@ -344,6 +344,7 @@ function vConvoc(){
   <div id="cv" style="margin-top:10px"></div>
   <div class="row noprint">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="exportConvSite(${i})">Exporter ${esc(shortSite(x))} (${DB.cands.filter(c=>c.site===x).length}) — CSV</button>`).join('')}<button class="btn sec" onclick="exportConv()">Exporter la liste affichée (CSV)</button><button class="btn sec" onclick="printConv()">Imprimer</button></div>
   <div class="card noprint"><b>Format Parcoursup</b><div class="mut" style="margin:4px 0 8px">Même tableau que l'export Parcoursup (toutes les colonnes), réduit aux candidats d'un site. Choisissez le ou les fichiers Parcoursup d'origine (.csv ou .xlsx) : l'application garde les lignes de ses candidats et rien n'est envoyé nulle part.</div>
+  <label style="margin-bottom:8px">Code de la colonne « Classement » (Parcoursup)<input value="${esc(psxCls())}" onchange="DB.settings.classement=this.value.trim();save()"></label>
   <div class="row">${DB.settings.sitesEntretien.map((x,i)=>`<button class="btn" onclick="psxPick(${i})">Extraire ${esc(shortSite(x))} (${DB.cands.filter(c=>c.site===x).length}) — format Parcoursup</button>`).join('')}</div>
   <input type="file" id="psxf" accept=".csv,.txt,.xlsx,text/csv" multiple hidden onchange="psxRun(this)"></div>`;
 }
@@ -367,6 +368,9 @@ function exportConvSite(i){const x=DB.settings.sitesEntretien[i],l=DB.cands.filt
 
 /* ===== export au format Parcoursup : on garde les lignes d'origine, octet pour octet ===== */
 let PSX={i:0};
+const PSX_COLS=984;
+const psxCls=()=>DB.settings.classement==null?'36982':String(DB.settings.classement);
+const psxPri=f=>{const x=norm(f);if(/apprentissage/.test(x))return -1;if(/specialis/.test(x))return 0;if(/jeunes enfants/.test(x))return 1;if(/service social/.test(x))return 2;return 3};
 function psxPick(i){PSX.i=i;document.getElementById('psxf').click()}
 function psxSplit(rec,d){const o=[];let f='',q=false;for(let i=0;i<rec.length;i++){const c=rec[i];if(q){if(c==='"'){if(rec[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){o.push(f);f=''}else f+=c}o.push(f);return o}
 function psxFilter(buf,ok,known){
@@ -378,14 +382,21 @@ function psxFilter(buf,ok,known){
   const h0=recs[0].replace(/^\xEF\xBB\xBF/,''),d=h0.split(';').length>=h0.split(',').length?';':',',hd=psxSplit(h0,d);
   const k=hd.findIndex(x=>norm(x)==='candidat - code');
   if(k<0)throw new Error('colonne « Candidat - Code » introuvable (est-ce bien un export Parcoursup ?)');
-  const keep=[recs[0]];let other=0,absent=0,total=0;
+  const fk=hd.findIndex(x=>norm(x)==="formation d'inscription - libelle"),vk=hd.findIndex(x=>norm(x)==='voeu confirme - libelle');
+  const best=new Map();let other=0,absent=0,total=0;
   for(let i=1;i<recs.length;i++){
     const r=recs[i];if(!r.trim())continue;total++;
     const f=r.indexOf('"')<0?r.split(d):psxSplit(r,d),n=String(f[k]||'').trim();
-    if(ok.has(n))keep.push(r);else if(known.has(n))other++;else absent++;
+    if(!ok.has(n)){if(known.has(n))other++;else absent++;continue}
+    if(vk>=0&&norm(f[vk])!=='validee')continue;
+    const p=fk>=0?psxPri(f[fk]):3;if(p<0)continue;
+    const b=best.get(n);if(!b||p<b.p)best.set(n,{i,p,r});
   }
+  const ck=hd.findIndex(x=>norm(x)==='classement'),cls=psxCls();
+  const setC=r=>{if(ck<0||!cls)return r;const f=r.indexOf('"')<0?r.split(d):psxSplit(r,d);f[ck]=cls;return f.map(x=>d===';'&&r.indexOf('"')>=0?psxQ(x):x).join(d)};
+  const keep=[recs[0]].concat([...best.values()].sort((a,b)=>a.i-b.i).map(x=>setC(x.r)));
   const t=keep.join(eol)+eol,out=new Uint8Array(t.length);for(let i=0;i<t.length;i++)out[i]=t.charCodeAt(i)&255;
-  return{out,kept:keep.length-1,other,absent,total};
+  return{out,kept:keep.length-1,other,absent,total,cols:hd.length};
 }
 async function psxRun(inp){
   const files=[...inp.files];inp.value='';if(!files.length)return;
@@ -397,7 +408,7 @@ async function psxRun(inp){
       const isX=/\.xlsx$/i.test(f.name),r=isX?await psxXlsx(f,ok,known):psxFilter(await f.arrayBuffer(),ok,known);
       if(isX)closeModal();
       if(!r){msg.push(f.name+' : annulé');continue}
-      msg.push(f.name+' : '+r.kept+' sur '+r.total+(r.kept?'':' (aucun)'));
+      msg.push(f.name+' : '+r.kept+' candidat'+(r.kept>1?'s':'')+(r.kept?'':' (aucun)')+(r.cols&&r.cols<PSX_COLS?' ⚠ '+r.cols+' colonnes au lieu de '+PSX_COLS+' : il manque des colonnes, utilisez le classeur .xlsx':''));
       if(r.kept){const name=f.name.replace(/\.(csv|txt|xlsx)$/i,'')+(r.sheet?'-'+r.sheet.replace(/[^\w-]+/g,'-'):'')+'-'+(ALL?'tous-les-sites':shortSite(x).replace(/[^\w-]+/g,'-'))+'.csv',b=new Blob([r.out],{type:'text/csv'});
         setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)},500*k++)}
     }catch(e){console.error(e);closeModal();msg.push(f.name+' : '+(e.message||e))}
@@ -716,10 +727,22 @@ async function psxXlsx(file,ok,known){
   let sh=cand[0];
   if(cand.length>1){const i=await psxAsk(cand);if(i<0)return null;sh=cand[i]}
   busy('Lecture de la feuille « '+sh.name+' »…');
-  const styles=await psxStyles(file,ents),codes=new Map(),needC=new Set();
-  await scanSheet(file,ents[sh.path],(col,row,at,body)=>{if(row<2||col!==sh.code)return;const v=cellVal(at,body);if(!v)return;codes.set(row,v);if(v.s!=null)needC.add(v.s)});
-  const ssC=await sharedStrings(file,ents,needC),keep=new Set();let total=0,other=0,absent=0;
-  codes.forEach((v,row)=>{const n=String(v.s!=null?(ssC.get(v.s)||''):v.v).trim();if(!n)return;total++;if(ok.has(n))keep.add(row);else if(known.has(n))other++;else absent++});
+  const styles=await psxStyles(file,ents),codes=new Map(),forms=new Map(),vals=new Map(),needC=new Set();
+  let fcol='',vcol='';
+  for(const c in sh.hdr){const n=norm(hv(sh.hdr[c]));if(n==="formation d'inscription - libelle"&&!fcol)fcol=c;if(n==='voeu confirme - libelle'&&!vcol)vcol=c}
+  await scanSheet(file,ents[sh.path],(col,row,at,body)=>{
+    if(row<2||(col!==sh.code&&col!==fcol&&col!==vcol))return;const v=cellVal(at,body);if(!v)return;
+    (col===sh.code?codes:col===fcol?forms:vals).set(row,v);if(v.s!=null)needC.add(v.s)});
+  const ssC=await sharedStrings(file,ents,needC),tx=v=>v==null?'':String(v.s!=null?(ssC.get(v.s)||''):v.v).trim();
+  const best=new Map();let total=0,other=0,absent=0;
+  [...codes.keys()].sort((a,b)=>a-b).forEach(row=>{
+    const n=tx(codes.get(row));if(!n)return;total++;
+    if(!ok.has(n)){if(known.has(n))other++;else absent++;return}
+    if(vcol&&norm(tx(vals.get(row)))!=='validee')return;
+    const p=fcol?psxPri(tx(forms.get(row))):3;if(p<0)return;
+    const b=best.get(n);if(!b||p<b.p)best.set(n,{row,p});
+  });
+  const keep=new Set([...best.values()].map(b=>b.row));
   const maxc=Math.max(...Object.keys(sh.hdr).map(colIdx));
   const cells=new Map(),need2=new Set();
   if(keep.size)await scanSheet(file,ents[sh.path],(col,row,at,body)=>{
@@ -731,14 +754,14 @@ async function psxXlsx(file,ok,known){
   });
   const ss=await sharedStrings(file,ents,need2),H=[];
   for(let i=0;i<=maxc;i++){const c=Object.keys(sh.hdr).find(k=>colIdx(k)===i);H.push(c?psxHead(hv(sh.hdr[c])):'')}
-  const lines=[H.map(psxQ).join(';')];
+  const ci=H.findIndex(h=>norm(h)==='classement'),cls=psxCls(),lines=[H.map(psxQ).join(';')];
   [...keep].sort((a,b)=>a-b).forEach(row=>{
     const r=cells.get(row)||[],o=[];
-    for(let i=0;i<=maxc;i++){const c=r[i];o.push(!c?'':c.s!=null?(ss.get(c.s)||''):c.k?psxSerial(c.v,c.k):psxNum(c.v))}
+    for(let i=0;i<=maxc;i++){const c=r[i];if(i===ci&&cls){o.push(cls);continue}o.push(!c?'':c.s!=null?(ss.get(c.s)||''):c.k?psxSerial(c.v,c.k):psxNum(c.v))}
     lines.push(o.map(x=>psxQ(String(x).trim()===''&&x===''?'':x)).join(';'));
   });
   const t=lines.join('\r\n')+'\r\n';
-  return{out:psxBytes(t),kept:keep.size,other,absent,total,sheet:sh.name};
+  return{out:psxBytes(t),kept:keep.size,other,absent,total,sheet:sh.name,cols:H.length};
 }
 
 /* ===== import Parcoursup depuis un .csv (export brut) ===== */
