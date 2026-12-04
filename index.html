@@ -52,6 +52,7 @@ input,select,textarea{width:100%;font:inherit;padding:10px 11px;border:1px solid
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--brand2);box-shadow:0 0 0 3px rgba(59,123,214,.18)}
 textarea{min-height:72px}
 label{display:block;font-size:12px;color:var(--mut);margin:9px 0 0;font-weight:500}
+.lu{background:#fff4c2 !important;outline:2px solid #e0b400;border-radius:6px}
 label.chk{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink);margin:11px 0 0;font-weight:400}
 label.chk input{width:20px;height:20px;accent-color:var(--brand)}
 .btn{border:0;background:linear-gradient(180deg,#2c63b8,#214f98);color:#fff;border-radius:11px;padding:11px 15px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(21,48,90,.25);transition:filter .15s,transform .05s}
@@ -313,6 +314,7 @@ function renderForm(keepScroll){
    +`<button type="button" class="btn sec sm" style="margin-top:10px" onclick="addVoeu()">+ Ajouter un vœu</button>`;
   const al=c.id?alertes(c):[];
   document.getElementById('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="sheet"><h3>${c.id?esc(NOM(c)+' '+(c.prenom||'')):'Nouveau candidat'}</h3>${c.id&&al.length?`<div>${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}</div>`:''}<form id="frm" onsubmit="return false">${html}</form>
+  <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="btnLire" onclick="lireFiche()">📷 Lire la fiche</button></div>
   <div class="row" style="margin-top:16px"><button class="btn" onclick="saveForm()">Enregistrer</button><button class="btn sec" onclick="closeModal()">Annuler</button>${c.id?`<button class="btn bad" onclick="delCand('${c.id}')">Supprimer</button>`:''}</div></div></div>`;
   if(keepScroll)document.querySelector('#modal .sheet').scrollTop=top;
 }
@@ -322,6 +324,43 @@ function collect(){
 function addVoeu(){collect();DRAFT.voeux.push(newV({site:DRAFT.site||''}));renderForm(true)}
 function delVoeu(i){collect();if(DRAFT.voeux.length<=1){toast('Un candidat doit avoir au moins un vœu');return}if(!confirm('Retirer ce vœu ?'))return;DRAFT.voeux.splice(i,1);renderForm(true)}
 function closeModal(){document.getElementById('modal').innerHTML='';DRAFT=null}
+/* ===== lecture d'une fiche d'entretien manuscrite (Mistral OCR via la fonction Supabase lire-fiche) ===== */
+function lireFiche(){
+  if(!SBS){toast('Connectez-vous d\'abord (Réglages) pour lire une fiche');return}
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+  inp.onchange=()=>{if(inp.files[0])lireFicheFichier(inp.files[0])};inp.click();
+}
+function ficheImage(file){
+  return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{const m=2000,k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');
+      cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+      URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',0.85))};
+    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('image illisible (essayez une photo JPEG)'))};im.src=u});
+}
+async function lireFicheFichier(file){
+  const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture en cours…'}
+  try{
+    const image=await ficheImage(file);
+    const r=await(await sbFetch('/functions/v1/lire-fiche',{method:'POST',body:JSON.stringify({image})})).json();
+    if(r.erreur)throw new Error(r.erreur);
+    if(!DRAFT)return;collect();
+    const f=r.champs||{},lus=[],conflits=[],D=DRAFT,txt=x=>String(x==null?'':x).trim();
+    const met=(k,v)=>{if(v===''||v==null)return;const cur=D[k];
+      if(cur===''||cur==null||cur===false){D[k]=v;lus.push(k)}
+      else if(String(cur).toLowerCase()!==String(v).toLowerCase())conflits.push(labelChamp(k)+' : fiche « '+v+' », appli « '+cur+' »')};
+    met('num',txt(f.num).replace(/\D/g,''));met('nom',txt(f.nom));met('prenom',txt(f.prenom));
+    const n=parseFloat(txt(f.note).replace(',','.'));if(isFinite(n)&&n>=0&&n<=20)met('note',n);
+    if(f.vigilance===true)met('vigilance',true);met('motifVigilance',txt(f.motifVigilance));met('remarques',txt(f.remarques));
+    if(!D.ficheRecue){D.ficheRecue=true;lus.push('ficheRecue')}
+    renderForm(true);
+    lus.forEach(k=>{const el=document.querySelector('#frm [data-s="c"][data-k="'+k+'"]');if(el)(el.type==='checkbox'?el.parentNode:el).classList.add('lu')});
+    const dt=(f.douteux||[]).map(labelChamp);
+    if(conflits.length)alert('À vérifier, la fiche ne correspond pas à ce qui est saisi :\n\n'+conflits.join('\n'));
+    toast(lus.length?'Fiche lue : vérifiez les champs surlignés'+(dt.length?' (incertain : '+dt.join(', ')+')':'')+', puis Enregistrer':'Rien de nouveau lu sur la fiche',6000);
+  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),6000)}
+  finally{const b=document.getElementById('btnLire');if(b){b.disabled=false;b.textContent='📷 Lire la fiche'}}
+}
+function labelChamp(k){const f=C_FIELDS.find(x=>Array.isArray(x)&&x[0]===k);return f?f[1]:k}
 function saveForm(){
   collect();const o=DRAFT;
   if(!o.nom&&!o.num){toast('Renseignez au moins un nom ou un n° de candidat');return}
