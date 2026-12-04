@@ -67,6 +67,7 @@ label.fe-box{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:1
 .fe-bar{font-size:11.5px;margin:5px 2px 0;line-height:1.45}.fe-note{text-align:right;font-size:14px;color:var(--navy)}.fe-note b{font-size:20px;margin:0 4px}
 .fe-cadre{border:1px solid #b9c3d3;border-radius:6px;padding:8px;margin-top:14px}.fe-info{text-transform:none;font-weight:400}
 @media(max-width:560px){.fe-t,.fe-t tbody,.fe-t tr,.fe-t td{display:block;width:100%!important}.fe-t th{display:none}.fe-t td{border-width:0 0 1px}.fe-c3{text-align:left}}
+.fe-lire{background:#fff8e1;border:1px solid #f0d27a;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:8px}.fe-lire pre{white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;background:#fff;padding:8px;border-radius:6px}
 .lu{background:#fff4c2 !important;outline:2px solid #e0b400;border-radius:6px}
 label.chk{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink);margin:11px 0 0;font-weight:400}
 label.chk input{width:20px;height:20px;accent-color:var(--brand)}
@@ -385,7 +386,7 @@ function renderFiche(keepScroll){
    </table><div class="fe-bar">${s.bareme.join('<br>')}</div>`;
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet fe-sheet" id="fe">
   <div class="fe-head"><div class="fe-titre">FICHE D'ÉVALUATION INDIVIDUELLE<br>AUX FORMATIONS DE N6<div class="fe-sous">ASS – ES – EJE</div></div></div>
-  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button></div>
+  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button></div><div id="feLire" class="fe-lire" style="display:none"></div>
   <div class="fe-p"><div class="fe-l"><span class="fe-k">Site :</span> ${FE_SITES.map(x=>feBox('site',f.site,x)).join('')}</div>
    <div class="fe-g2"><label>Date de l'entretien<input type="date" data-f="date" value="${feA(f.date)}" oninput="feMaj()"></label><label>Nom du jury<input data-f="jury" value="${feA(f.jury)}" oninput="feMaj()"></label>
    <label>Nom et prénom du candidat<input value="${feA(((c.nom||'')+' '+(c.prenom||'')).trim())}" disabled></label><label>N° Parcoursup<input value="${feA(c.num)}" disabled></label></div>
@@ -475,6 +476,11 @@ async function lireFicheFichiers(files){
     if(numL&&!c.num)c.num=numL;if(L.nom&&!c.nom)c.nom=L.nom;if(L.prenom&&!c.prenom)c.prenom=L.prenom;
     const t=feTotaux(f),nf=feNum(L.note_finale);
     renderFiche(true);
+    const z=document.getElementById('feLire'),src={annotation:'lue',texte:'lue (via le texte)',aucune:'rien de reconnu'};
+    if(z){z.style.display='block';
+      z.innerHTML=!r.diag?'<b>⚠ La fonction lire_fiche de Supabase n\'est pas la dernière version.</b> Remplacez son code par le nouvel index.ts puis Deploy.'
+       :'<b>Résultat de la lecture :</b> '+FE_LU.size+' rubrique(s) remplie(s). '+r.diag.map((d,i)=>'Photo '+(i+1)+' : '+(src[d.source]||d.source)+' ('+d.caracteres+' caractères de texte)').join(' · ')
+        +(r.texte?'<details><summary>Voir le texte lu par Mistral (non enregistré)</summary><pre>'+esc(r.texte)+'</pre></details>':'');}
     const msg=[];
     if(id.length)msg.push('ATTENTION, la fiche semble concerner un autre candidat :\n'+id.join('\n'));
     if(conflits.length)msg.push(conflits.length+' rubrique(s) déjà remplie(s) n\'ont pas été remplacées.');
@@ -482,7 +488,7 @@ async function lireFicheFichiers(files){
     if(msg.length)alert(msg.join('\n\n'));
     const dt=(L.douteux||[]).length;
     toast(FE_LU.size?FE_LU.size+' rubriques lues : vérifiez-les (surlignées en jaune)'+(dt?', '+dt+' lecture(s) incertaine(s)':'')+', puis Enregistrer':'Rien de nouveau lu sur ces photos',7000);
-  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),7000)}
+  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),7000);const z=document.getElementById('feLire');if(z){z.style.display='block';z.innerHTML='<b>Lecture impossible :</b> '+esc(e.message||String(e))}}
   finally{const b=document.getElementById('btnLire');if(b){b.disabled=false;b.textContent='📷 Lire la fiche papier (photos)'}}
 }
 function saveForm(){
