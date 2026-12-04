@@ -67,7 +67,6 @@ label.fe-box{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:1
 .fe-bar{font-size:11.5px;margin:5px 2px 0;line-height:1.45}.fe-note{text-align:right;font-size:14px;color:var(--navy)}.fe-note b{font-size:20px;margin:0 4px}
 .fe-cadre{border:1px solid #b9c3d3;border-radius:6px;padding:8px;margin-top:14px}.fe-info{text-transform:none;font-weight:400}
 @media(max-width:560px){.fe-t,.fe-t tbody,.fe-t tr,.fe-t td{display:block;width:100%!important}.fe-t th{display:none}.fe-t td{border-width:0 0 1px}.fe-c3{text-align:left}}
-.fe-lire{background:#fff8e1;border:1px solid #f0d27a;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:8px}.fe-lire pre{white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;background:#fff;padding:8px;border-radius:6px}
 .lu{background:#fff4c2 !important;outline:2px solid #e0b400;border-radius:6px}
 label.chk{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink);margin:11px 0 0;font-weight:400}
 label.chk input{width:20px;height:20px;accent-color:var(--brand)}
@@ -386,7 +385,7 @@ function renderFiche(keepScroll){
    </table><div class="fe-bar">${s.bareme.join('<br>')}</div>`;
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet fe-sheet" id="fe">
   <div class="fe-head"><div class="fe-titre">FICHE D'ÉVALUATION INDIVIDUELLE<br>AUX FORMATIONS DE N6<div class="fe-sous">ASS – ES – EJE</div></div></div>
-  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button><select id="feMoteur" style="max-width:230px" onchange="localStorage.setItem('feMoteur',this.value)"><option value="mistral" ${localStorage.getItem('feMoteur')!=='claude'?'selected':''}>Lecture : Mistral (gratuit)</option><option value="claude" ${localStorage.getItem('feMoteur')==='claude'?'selected':''}>Lecture : Claude (payant)</option></select></div><div id="feLire" class="fe-lire" style="display:none"></div>
+  <div class="row" style="margin:10px 0"><button type="button" class="btn sec" id="btnLire" disabled title="Fonction à venir" style="opacity:.6;cursor:not-allowed">📷 Lire la fiche papier : bientôt disponible</button></div>
   <div class="fe-p"><div class="fe-l"><span class="fe-k">Site :</span> ${FE_SITES.map(x=>feBox('site',f.site,x)).join('')}</div>
    <div class="fe-g2"><label>Date de l'entretien<input type="date" data-f="date" value="${feA(f.date)}" oninput="feMaj()"></label><label>Nom du jury<input data-f="jury" value="${feA(f.jury)}" oninput="feMaj()"></label>
    <label>Nom et prénom du candidat<input value="${feA(((c.nom||'')+' '+(c.prenom||'')).trim())}" disabled></label><label>N° Parcoursup<input value="${feA(c.num)}" disabled></label></div>
@@ -440,57 +439,6 @@ function ficheSync(){
 }
 function ficheRetour(save){ficheSync();if(save)saveForm();else renderForm()}
 
-/* ===== lecture des photos de la fiche papier (Mistral OCR via la fonction Supabase lire_fiche) ===== */
-function lireFiche(){
-  if(!SBS){toast('Connectez-vous d\'abord (Réglages) pour lire une fiche');return}
-  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;
-  inp.onchange=()=>{if(inp.files.length)lireFicheFichiers([...inp.files].slice(0,6))};inp.click();
-}
-function ficheImage(file){
-  return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
-    im.onload=()=>{const m=2000,k=Math.min(1,m/Math.max(im.width,im.height)),cv=document.createElement('canvas');
-      cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
-      URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',0.85))};
-    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('image illisible (essayez une photo JPEG)'))};im.src=u});
-}
-async function lireFicheFichiers(files){
-  const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture de '+files.length+' photo'+(files.length>1?'s':'')+' en cours…'}
-  try{
-    const images=[];for(const f of files)images.push(await ficheImage(f));
-    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({images,moteur:localStorage.getItem('feMoteur')==='claude'?'claude':'mistral'})})).json();
-    if(r.erreur)throw new Error(r.erreur);
-    if(!DRAFT)return;collectFiche();
-    const L=r.champs||{},f=DRAFT.fiche,c=DRAFT,conflits=[],vide=v=>v==null||v===''||(Array.isArray(v)&&!v.length);
-    const met=(p,v)=>{if(vide(v))return;const cur=feGet(f,p);if(vide(cur)){feSet(f,p,v);FE_LU.add(p)}else if(JSON.stringify(cur)!==JSON.stringify(v))conflits.push(p)};
-    const pts=(v,max)=>{const n=feNum(v);return n===null||n<0||n>max?'':String(Math.round(n*2)/2)};
-    met('site',FE_SITES.includes(L.site)?L.site:'');met('date',/^\d{4}-\d{2}-\d{2}$/.test(L.date||'')?L.date:'');met('jury',L.jury);
-    met('formations',(L.formations||[]).filter(x=>FE_FORMS.includes(x)));met('choix',FE_CHOIX.includes(L.choix)?L.choix:'');
-    met('parcours',(L.parcours||[]).filter(x=>FE_PARC.includes(x)));
-    FE_SECTIONS.forEach(s=>s.crit.forEach(([k])=>{met('crit.'+k+'.app',L[k+'_appreciation']);met('crit.'+k+'.pts',pts(L[k+'_points'],+s.pts[s.pts.length-1]))}));
-    met('reconv.argumentation',L.reconv_argumentation);met('reconv.transfert',L.reconv_transfert);met('reconv.competences',['OUI','NON'].includes(L.reconv_competences)?L.reconv_competences:'');
-    met('coherente',FE_FORMS.includes(L.formation_coherente)?L.formation_coherente:'');met('synthese',L.synthese);met('observations',L.observations);
-    FE_DOSSIER.forEach(([k])=>{met('dossier.'+k+'.app',L['dossier_'+k+'_appreciation']);met('dossier.'+k+'.pts',pts(L['dossier_'+k+'_points'],2))});
-    const id=[];const numL=String(L.num||'').replace(/\D/g,'');
-    if(numL&&c.num&&numL!==String(c.num).replace(/\D/g,''))id.push('N° Parcoursup : fiche « '+numL+' », appli « '+c.num+' »');
-    if(L.nom&&c.nom&&!norm(L.nom).includes(norm(c.nom))&&!norm(c.nom).includes(norm(L.nom)))id.push('Nom : fiche « '+L.nom+' », appli « '+c.nom+' »');
-    if(numL&&!c.num)c.num=numL;if(L.nom&&!c.nom)c.nom=L.nom;if(L.prenom&&!c.prenom)c.prenom=L.prenom;
-    const t=feTotaux(f),nf=feNum(L.note_finale);
-    renderFiche(true);
-    const z=document.getElementById('feLire'),src={image:'lue (image)',annotation:'lue',texte:'lue (via le texte)',claude:'lue par Claude',aucune:'rien de reconnu'};
-    if(z){z.style.display='block';
-      z.innerHTML=!r.diag?'<b>⚠ La fonction lire_fiche de Supabase n\'est pas la dernière version.</b> Remplacez son code par le nouvel index.ts puis Deploy.'
-       :'<b>Résultat de la lecture :</b> '+FE_LU.size+' rubrique(s) remplie(s). '+r.diag.map((d,i)=>'Photo '+(i+1)+' : '+(src[d.source]||d.source)+(d.caracteres?' ('+d.caracteres+' caractères de texte)':'')).join(' · ')
-        +(r.texte?'<details><summary>Voir le texte lu par Mistral (non enregistré)</summary><pre>'+esc(r.texte)+'</pre></details>':'');}
-    const msg=[];
-    if(id.length)msg.push('ATTENTION, la fiche semble concerner un autre candidat :\n'+id.join('\n'));
-    if(conflits.length)msg.push(conflits.length+' rubrique(s) déjà remplie(s) n\'ont pas été remplacées.');
-    if(nf!==null&&t.finale!==null&&Math.abs(nf-t.finale)>0.01)msg.push('Note finale écrite sur la fiche : '+String(nf).replace('.',',')+'/20, total des points lus : '+String(t.finale).replace('.',',')+'/20. Vérifiez les points.');
-    if(msg.length)alert(msg.join('\n\n'));
-    const dt=(L.douteux||[]).length;
-    toast(FE_LU.size?FE_LU.size+' rubriques lues : vérifiez-les (surlignées en jaune)'+(dt?', '+dt+' lecture(s) incertaine(s)':'')+', puis Enregistrer':'Rien de nouveau lu sur ces photos',7000);
-  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),7000);const z=document.getElementById('feLire');if(z){z.style.display='block';z.innerHTML='<b>Lecture impossible :</b> '+esc(e.message||String(e))}}
-  finally{const b=document.getElementById('btnLire');if(b){b.disabled=false;b.textContent='📷 Lire la fiche papier (photos)'}}
-}
 function saveForm(){
   collect();const o=DRAFT;
   if(!o.nom&&!o.num){toast('Renseignez au moins un nom ou un n° de candidat');return}
