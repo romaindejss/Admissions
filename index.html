@@ -52,6 +52,21 @@ input,select,textarea{width:100%;font:inherit;padding:10px 11px;border:1px solid
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--brand2);box-shadow:0 0 0 3px rgba(59,123,214,.18)}
 textarea{min-height:72px}
 label{display:block;font-size:12px;color:var(--mut);margin:9px 0 0;font-weight:500}
+.fe-sheet{max-width:860px;background:#fff}
+.fe-head{border:2px solid var(--navy);border-radius:8px;padding:10px;text-align:center}
+.fe-titre{font-weight:800;color:var(--navy);font-size:15px;line-height:1.3}.fe-sous{font-size:13px;margin-top:4px}
+.fe-p{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px}
+.fe-l{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:9px 0;font-size:13.5px}.fe-k{font-weight:700;color:var(--navy);min-width:170px}
+label.fe-box{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink);font-weight:400}label.fe-box input{width:18px;height:18px;accent-color:var(--brand)}
+.fe-g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:560px){.fe-g2{grid-template-columns:1fr}}
+.fe-t{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}.fe-t th,.fe-t td{border:1px solid #b9c3d3;padding:6px;vertical-align:top}
+.fe-t th{background:#e8edf5;color:var(--navy);font-size:12px}.fe-c1{width:42%}.fe-c3{width:92px;text-align:center}
+.fe-sec{background:#e8edf5;color:var(--navy);font-weight:800;text-transform:uppercase;text-align:center;font-size:12px;padding:6px}
+.fe-d{font-size:11.5px;color:var(--mut);margin-top:3px;font-style:italic}.fe-t textarea{min-height:0;padding:6px;font-size:13px}
+.fe-pts{padding:6px 4px;text-align:center}.fe-sur{display:block;font-size:11px;color:var(--mut);margin-top:2px}
+.fe-bar{font-size:11.5px;margin:5px 2px 0;line-height:1.45}.fe-note{text-align:right;font-size:14px;color:var(--navy)}.fe-note b{font-size:20px;margin:0 4px}
+.fe-cadre{border:1px solid #b9c3d3;border-radius:6px;padding:8px;margin-top:14px}.fe-info{text-transform:none;font-weight:400}
+@media(max-width:560px){.fe-t,.fe-t tbody,.fe-t tr,.fe-t td{display:block;width:100%!important}.fe-t th{display:none}.fe-t td{border-width:0 0 1px}.fe-c3{text-align:left}}
 .lu{background:#fff4c2 !important;outline:2px solid #e0b400;border-radius:6px}
 label.chk{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink);margin:11px 0 0;font-weight:400}
 label.chk input{width:20px;height:20px;accent-color:var(--brand)}
@@ -314,7 +329,7 @@ function renderForm(keepScroll){
    +`<button type="button" class="btn sec sm" style="margin-top:10px" onclick="addVoeu()">+ Ajouter un vœu</button>`;
   const al=c.id?alertes(c):[];
   document.getElementById('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="sheet"><h3>${c.id?esc(NOM(c)+' '+(c.prenom||'')):'Nouveau candidat'}</h3>${c.id&&al.length?`<div>${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}</div>`:''}<form id="frm" onsubmit="return false">${html}</form>
-  <div class="row" style="margin-top:16px"><button type="button" class="btn sec" id="btnLire" onclick="lireFiche()">📷 Lire la fiche</button></div>
+  <div class="row" style="margin-top:16px"><button type="button" class="btn sec" onclick="openFiche()">📝 Fiche d'évaluation de l'entretien${DRAFT.fiche&&feTotaux(DRAFT.fiche).finale!==null?' ('+String(feTotaux(DRAFT.fiche).finale).replace('.',',')+'/20)':''}</button></div>
   <div class="row" style="margin-top:16px"><button class="btn" onclick="saveForm()">Enregistrer</button><button class="btn sec" onclick="closeModal()">Annuler</button>${c.id?`<button class="btn bad" onclick="delCand('${c.id}')">Supprimer</button>`:''}</div></div></div>`;
   if(keepScroll)document.querySelector('#modal .sheet').scrollTop=top;
 }
@@ -324,11 +339,111 @@ function collect(){
 function addVoeu(){collect();DRAFT.voeux.push(newV({site:DRAFT.site||''}));renderForm(true)}
 function delVoeu(i){collect();if(DRAFT.voeux.length<=1){toast('Un candidat doit avoir au moins un vœu');return}if(!confirm('Retirer ce vœu ?'))return;DRAFT.voeux.splice(i,1);renderForm(true)}
 function closeModal(){document.getElementById('modal').innerHTML='';DRAFT=null}
-/* ===== lecture d'une fiche d'entretien manuscrite (Mistral OCR via la fonction Supabase lire-fiche) ===== */
+function labelChamp(k){const f=C_FIELDS.find(x=>Array.isArray(x)&&x[0]===k);return f?f[1]:k}
+/* ====================== FICHE D'ÉVALUATION (identique à la fiche papier ADM 2027) ====================== */
+const FE_SITES=['Montrouge','Neuilly-sur-Marne','Meaux'],FE_FORMS=['ASS','ES','EJE'],FE_CHOIX=['Formation initiale','Apprentissage'],
+ FE_PARC=["Continuité d'études","Reprise d'études",'Service civique','Reconversion professionnelle'];
+const FE_P2=['0','0.5','1','1.5','2'],FE_P1=['0','0.5','1'];
+const FE_SECTIONS=[
+ {t:'Aptitudes mobilisées par le candidat durant l\'entretien',pts:FE_P2,crit:[
+  ['posture','Posture et comportement durant l\'entretien','Respect du cadre, comportement adapté à la situation d\'entretien'],
+  ['reflexion','Capacité de réflexion et de prise de recul sur son parcours antérieur et son projet','Analyse, identification de ses expériences et explicitation des enseignements qu\'il en tire'],
+  ['echange','Capacité à maintenir un échange dans le cadre de l\'entretien','Vocabulaire utilisé, écoute, compréhension des questions, ajustement des réponses et poursuite de l\'échange de manière constructive']],
+  bareme:['<b>0 – Insuffisant</b> : éléments insuffisamment maîtrisés au regard des attendus de l\'entretien.','<b>1 – Satisfaisant</b> : éléments présents mais encore partiellement maîtrisés.','<b>2 – Solide</b> : gestion de soi et communication globalement adaptées.']},
+ {t:'Motivation et connaissance du métier choisi',pts:FE_P2,crit:[
+  ['motivation','Motivation et engagement dans le projet de formation et vers un métier du travail social','Capacité du candidat à expliciter les raisons de son choix, son engagement et les éléments qui fondent son projet'],
+  ['representation','Représentation du métier visé et de ses réalités','Connaissance des principales missions, des publics accompagnés, des institutions du secteur social'],
+  ['deroule','Connaissance du déroulé de la formation envisagée et de la double-diplomation','Compréhension du déroulement, du rythme, des modalités d\'évaluation et de l\'investissement attendu'],
+  ['modalite','Formation initiale / Apprentissage','<b>Formation initiale</b> : motivation à entreprendre la formation sous cette modalité et compréhension des exigences liées au parcours envisagé.<br><b>Apprentissage</b> : le candidat se projette-t-il dans un dispositif exigeant articulant formation et emploi ? Identifie-t-il les responsabilités liées au statut d\'apprenti (assiduité, engagement contractuel, posture professionnelle) ? Montre-t-il une autonomie et une capacité à organiser son travail pour articuler les différents temps (terrain / formation / écrits) ?']],
+  bareme:['<b>0 – Insuffisant</b> : discours peu construit ou très général ; connaissance insuffisante du métier ou de la formation ; projet peu explicite.','<b>1 – Satisfaisant</b> : motivation réelle mais encore partiellement élaborée ; représentation globalement réaliste du métier ; connaissance générale des exigences de la formation.','<b>2 – Solide</b> : motivation claire et argumentée ; représentation réaliste et nuancée du métier ; bonne compréhension des exigences de la formation ; choix de la modalité cohérent avec le projet présenté.']},
+ {t:'Faisabilité du projet de formation',pts:FE_P1,crit:[
+  ['deplacements','Anticipation et organisation des contraintes liées aux déplacements et aux horaires','Capacité du candidat à anticiper et organiser les déplacements et les contraintes horaires liés à la formation, aux stages et, le cas échéant, à l\'apprentissage'],
+  ['organisation','Organisation personnelle et anticipation des contraintes de la formation','Capacité à organiser les différents temps de formation et à anticiper les contraintes matérielles nécessaires au suivi du cursus']],
+  bareme:['<b>0 – Fragile</b> : contraintes identifiées de manière insuffisante ou absence d\'organisation permettant au candidat de se projeter dans le rythme de formation.','<b>0,5 – À consolider</b> : contraintes identifiées et organisation envisagée, mais nécessitant encore des ajustements.','<b>1 – Adapté</b> : contraintes identifiées et organisation présentée comme compatible avec les exigences de la formation.']}
+];
+const FE_DOSSIER=[['coherence','Cohérence entre le contenu du dossier et l\'évaluation orale','(attitude et expression orale vs observations enseignants, expression écrite)'],['qualite','Qualité du parcours antérieur','(engagement, expériences, stages)']];
+const FE_CRITS=FE_SECTIONS.flatMap(s=>s.crit.map(c=>c[0]));
+let FE_LU=new Set();
+function feNum(v){const n=parseFloat(String(v==null?'':v).replace(',','.'));return isFinite(n)?n:null}
+function feTotaux(f){
+  const c=f.crit||{},d=f.dossier||{};let oral=0,no=0,dos=0,nd=0;
+  FE_CRITS.forEach(k=>{const n=feNum((c[k]||{}).pts);if(n!==null){oral+=n;no++}});
+  ['coherence','qualite'].forEach(k=>{const n=feNum((d[k]||{}).pts);if(n!==null){dos+=n;nd++}});
+  return{oral:no?oral:null,complet:no===FE_CRITS.length,finale:no||nd?oral+dos:null,completF:no===FE_CRITS.length&&nd===2};
+}
+const feA=s=>esc(s==null?'':String(s));
+function feBox(path,val,lab,multi){const on=multi?(val||[]).includes(lab):val===lab;return`<label class="fe-box"><input type="checkbox" data-f="${path}" data-v="${feA(lab)}" ${multi?'data-multi="1"':''} ${on?'checked':''} onchange="feCoche(this)"> ${esc(lab)}</label>`}
+function feCoche(el){if(el.dataset.multi||!el.checked)return feMaj();document.querySelectorAll('#fe [data-f="'+el.dataset.f+'"]').forEach(x=>{if(x!==el)x.checked=false});feMaj()}
+function fePts(path,val,opts){return`<select class="fe-pts" data-f="${path}" onchange="feMaj()"><option value=""></option>${opts.map(o=>`<option value="${o}" ${String(val)===o?'selected':''}>${o.replace('.',',')}</option>`).join('')}</select>`}
+function feTxt(path,val,rows){return`<textarea data-f="${path}" rows="${rows||3}" oninput="feMaj()">${feA(val)}</textarea>`}
+function openFiche(){collect();FE_LU=new Set();renderFiche()}
+function renderFiche(keepScroll){
+  const c=DRAFT,f=c.fiche||(c.fiche={}),cr=f.crit||{},d=f.dossier||{},rc=f.reconv||{},old=document.querySelector('#modal .sheet'),top=old&&keepScroll?old.scrollTop:0;
+  const sec=s=>`<table class="fe-t"><tr><th class="fe-c1">Critères d'évaluation à prendre en compte</th><th>Appréciation du jury</th><th class="fe-c3">Points</th></tr>
+   <tr><td colspan="3" class="fe-sec">${esc(s.t)}</td></tr>
+   ${s.crit.map(([k,t,desc])=>{const v=cr[k]||{};return`<tr><td class="fe-c1"><b>${esc(t)}</b><div class="fe-d">${desc}</div></td><td>${feTxt('crit.'+k+'.app',v.app,4)}</td><td class="fe-c3">${fePts('crit.'+k+'.pts',v.pts,s.pts)}<span class="fe-sur">/${s.pts[s.pts.length-1]}</span></td></tr>`}).join('')}
+   </table><div class="fe-bar">${s.bareme.join('<br>')}</div>`;
+  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet fe-sheet" id="fe">
+  <div class="fe-head"><div class="fe-titre">FICHE D'ÉVALUATION INDIVIDUELLE<br>AUX FORMATIONS DE N6<div class="fe-sous">ASS – ES – EJE</div></div></div>
+  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button></div>
+  <div class="fe-p"><div class="fe-l"><span class="fe-k">Site :</span> ${FE_SITES.map(x=>feBox('site',f.site,x)).join('')}</div>
+   <div class="fe-g2"><label>Date de l'entretien<input type="date" data-f="date" value="${feA(f.date)}" oninput="feMaj()"></label><label>Nom du jury<input data-f="jury" value="${feA(f.jury)}" oninput="feMaj()"></label>
+   <label>Nom et prénom du candidat<input value="${feA(((c.nom||'')+' '+(c.prenom||'')).trim())}" disabled></label><label>N° Parcoursup<input value="${feA(c.num)}" disabled></label></div>
+   <div class="fe-l"><span class="fe-k">Formation d'inscription :</span> ${FE_FORMS.map(x=>feBox('formations',f.formations,x,1)).join('')}</div>
+   <div class="fe-l"><span class="fe-k">Choix de parcours de formation :</span> ${FE_CHOIX.map(x=>feBox('choix',f.choix,x)).join('')}</div>
+   <div class="fe-l"><span class="fe-k">Parcours du candidat :</span> ${FE_PARC.map(x=>feBox('parcours',f.parcours,x,1)).join('')}</div></div>
+  ${FE_SECTIONS.map(sec).join('')}
+  <table class="fe-t"><tr><td class="fe-c1"><b>Signature du jury entretien (Évaluation de l'oral)</b></td><td class="fe-note">NOTE <b id="feOral">–</b> /16</td></tr></table>
+  <div class="fe-cadre"><div class="fe-sec">À compléter pour les candidats en reconversion professionnelle</div>
+   <div class="fe-d" style="margin:6px 0">La commission d'admission prendra en considération ces éléments de candidature si le candidat est parvenu à faire valoir son parcours professionnel antérieur pour motiver son choix de formation.</div>
+   <label>Argumentation du choix d'un métier en travail social${feTxt('reconv.argumentation',rc.argumentation,2)}</label>
+   <label>Transfert de compétences acquises${feTxt('reconv.transfert',rc.transfert,2)}</label>
+   <div class="fe-l">Le candidat est-il en mesure d'identifier et d'expliciter, avec pertinence pour son projet de formation, les compétences acquises au cours de son parcours antérieur ? ${['OUI','NON'].map(x=>feBox('reconv.competences',rc.competences,x)).join('')}</div></div>
+  <div class="fe-l" style="margin-top:12px"><b>En cas de candidatures à plusieurs formations</b>, le jury a-t-il pu déterminer la formation la plus cohérente avec le projet du candidat (si oui, cocher la case correspondante) : ${FE_FORMS.map(x=>feBox('coherente',f.coherente,x)).join('')}</div>
+  <div class="fe-cadre"><div class="fe-sec">Synthèse de l'entretien <span class="fe-info">(informations communiquées au candidat)</span></div>
+   <div class="fe-d" style="margin:6px 0">Le candidat a-t-il pu démontrer des qualités humaines, d'empathie, d'engagement et d'écoute compatibles avec l'accompagnement de personnes vulnérables ? A-t-il montré un intérêt pour les questions sociales et la formation visée ?</div>${feTxt('synthese',f.synthese,4)}</div>
+  <div class="fe-cadre"><div class="fe-sec">Observations complémentaires au regard des attendus de la formation <span class="fe-info">(informations communiquées au candidat)</span></div>
+   <div class="fe-d" style="margin:6px 0">Les éléments inscrits doivent être factuels, observables et en lien direct avec les attendus de la formation. Ils ne peuvent en aucun cas reposer sur des caractéristiques personnelles, des suppositions ou des critères susceptibles de constituer une discrimination.</div>${feTxt('observations',f.observations,3)}</div>
+  <table class="fe-t"><tr><td colspan="3" class="fe-sec">Dossier Parcoursup</td></tr>
+   ${FE_DOSSIER.map(([k,t,desc])=>{const v=d[k]||{};return`<tr><td class="fe-c1"><b>${esc(t)}</b><div class="fe-d">${esc(desc)}</div></td><td>${feTxt('dossier.'+k+'.app',v.app,2)}</td><td class="fe-c3">${fePts('dossier.'+k+'.pts',v.pts,FE_P2)}<span class="fe-sur">/2</span></td></tr>`}).join('')}
+   <tr><td class="fe-c1"><b>Signature du jury examen (Évaluation du dossier)</b></td><td colspan="2" class="fe-note">NOTE FINALE <b id="feFinale">–</b> /20</td></tr></table>
+  <p class="mut" id="feInfo" style="font-size:12px"></p>
+  <div class="row" style="margin-top:12px"><button class="btn" onclick="ficheRetour(true)">Enregistrer</button><button class="btn sec" onclick="ficheRetour(false)">← Retour à la candidature</button></div>
+  </div></div>`;
+  FE_LU.forEach(p=>document.querySelectorAll('#fe [data-f="'+p+'"]').forEach(el=>{if(el.type!=='checkbox')el.classList.add('lu');else if(el.checked)el.parentNode.classList.add('lu')}));
+  feMaj(true);
+  if(keepScroll)document.querySelector('#modal .sheet').scrollTop=top;
+}
+function feSet(o,path,v){const p=path.split('.');let x=o;for(let i=0;i<p.length-1;i++)x=x[p[i]]||(x[p[i]]={});x[p[p.length-1]]=v}
+function feGet(o,path){return path.split('.').reduce((x,k)=>x==null?undefined:x[k],o)}
+function collectFiche(){
+  const f=DRAFT.fiche||(DRAFT.fiche={}),seen=new Set();
+  document.querySelectorAll('#fe [data-f]').forEach(el=>{const p=el.dataset.f;
+    if(el.type==='checkbox'){if(el.dataset.multi){if(!seen.has(p)){seen.add(p);feSet(f,p,[])}if(el.checked)feGet(f,p).push(el.dataset.v)}
+      else{if(!seen.has(p)){seen.add(p);feSet(f,p,'')}if(el.checked)feSet(f,p,el.dataset.v)}}
+    else feSet(f,p,el.value.trim())});
+  return f;
+}
+function feMaj(noCollect){
+  const f=noCollect?DRAFT.fiche:collectFiche(),t=feTotaux(f),fmt=n=>n===null?'–':String(n).replace('.',',');
+  const o=document.getElementById('feOral'),g=document.getElementById('feFinale'),i=document.getElementById('feInfo');
+  if(o)o.textContent=fmt(t.oral);if(g)g.textContent=fmt(t.finale);
+  if(i)i.textContent=t.finale===null?'':(t.completF?'Toutes les notes sont saisies.':'Notes incomplètes : le total ne compte que les points saisis.');
+}
+function ficheSync(){
+  const f=collectFiche(),t=feTotaux(f),c=DRAFT;
+  if(t.finale!==null)c.note=t.finale;
+  const rempli=JSON.stringify(f).replace(/"[^"]*":|[\[\]{}",]/g,'').trim()!=='';
+  if(rempli)c.ficheRecue=true;
+  if(f.site&&!c.site){const s=(DB.settings.sitesEntretien||[]).find(x=>norm(x).includes(norm(f.site)));if(s)c.site=s}
+}
+function ficheRetour(save){ficheSync();if(save)saveForm();else renderForm()}
+
+/* ===== lecture des photos de la fiche papier (Mistral OCR via la fonction Supabase lire_fiche) ===== */
 function lireFiche(){
   if(!SBS){toast('Connectez-vous d\'abord (Réglages) pour lire une fiche');return}
-  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
-  inp.onchange=()=>{if(inp.files[0])lireFicheFichier(inp.files[0])};inp.click();
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;
+  inp.onchange=()=>{if(inp.files.length)lireFicheFichiers([...inp.files].slice(0,6))};inp.click();
 }
 function ficheImage(file){
   return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
@@ -337,30 +452,39 @@ function ficheImage(file){
       URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',0.85))};
     im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('image illisible (essayez une photo JPEG)'))};im.src=u});
 }
-async function lireFicheFichier(file){
-  const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture en cours…'}
+async function lireFicheFichiers(files){
+  const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture de '+files.length+' photo'+(files.length>1?'s':'')+' en cours…'}
   try{
-    const image=await ficheImage(file);
-    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({image})})).json();
+    const images=[];for(const f of files)images.push(await ficheImage(f));
+    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({images})})).json();
     if(r.erreur)throw new Error(r.erreur);
-    if(!DRAFT)return;collect();
-    const f=r.champs||{},lus=[],conflits=[],D=DRAFT,txt=x=>String(x==null?'':x).trim();
-    const met=(k,v)=>{if(v===''||v==null)return;const cur=D[k];
-      if(cur===''||cur==null||cur===false){D[k]=v;lus.push(k)}
-      else if(String(cur).toLowerCase()!==String(v).toLowerCase())conflits.push(labelChamp(k)+' : fiche « '+v+' », appli « '+cur+' »')};
-    met('num',txt(f.num).replace(/\D/g,''));met('nom',txt(f.nom));met('prenom',txt(f.prenom));
-    const n=parseFloat(txt(f.note).replace(',','.'));if(isFinite(n)&&n>=0&&n<=20)met('note',n);
-    if(f.vigilance===true)met('vigilance',true);met('motifVigilance',txt(f.motifVigilance));met('remarques',txt(f.remarques));
-    if(!D.ficheRecue){D.ficheRecue=true;lus.push('ficheRecue')}
-    renderForm(true);
-    lus.forEach(k=>{const el=document.querySelector('#frm [data-s="c"][data-k="'+k+'"]');if(el)(el.type==='checkbox'?el.parentNode:el).classList.add('lu')});
-    const dt=(f.douteux||[]).map(labelChamp);
-    if(conflits.length)alert('À vérifier, la fiche ne correspond pas à ce qui est saisi :\n\n'+conflits.join('\n'));
-    toast(lus.length?'Fiche lue : vérifiez les champs surlignés'+(dt.length?' (incertain : '+dt.join(', ')+')':'')+', puis Enregistrer':'Rien de nouveau lu sur la fiche',6000);
-  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),6000)}
-  finally{const b=document.getElementById('btnLire');if(b){b.disabled=false;b.textContent='📷 Lire la fiche'}}
+    if(!DRAFT)return;collectFiche();
+    const L=r.champs||{},f=DRAFT.fiche,c=DRAFT,conflits=[],vide=v=>v==null||v===''||(Array.isArray(v)&&!v.length);
+    const met=(p,v)=>{if(vide(v))return;const cur=feGet(f,p);if(vide(cur)){feSet(f,p,v);FE_LU.add(p)}else if(JSON.stringify(cur)!==JSON.stringify(v))conflits.push(p)};
+    const pts=(v,max)=>{const n=feNum(v);return n===null||n<0||n>max?'':String(Math.round(n*2)/2)};
+    met('site',FE_SITES.includes(L.site)?L.site:'');met('date',/^\d{4}-\d{2}-\d{2}$/.test(L.date||'')?L.date:'');met('jury',L.jury);
+    met('formations',(L.formations||[]).filter(x=>FE_FORMS.includes(x)));met('choix',FE_CHOIX.includes(L.choix)?L.choix:'');
+    met('parcours',(L.parcours||[]).filter(x=>FE_PARC.includes(x)));
+    FE_SECTIONS.forEach(s=>s.crit.forEach(([k])=>{met('crit.'+k+'.app',L[k+'_appreciation']);met('crit.'+k+'.pts',pts(L[k+'_points'],+s.pts[s.pts.length-1]))}));
+    met('reconv.argumentation',L.reconv_argumentation);met('reconv.transfert',L.reconv_transfert);met('reconv.competences',['OUI','NON'].includes(L.reconv_competences)?L.reconv_competences:'');
+    met('coherente',FE_FORMS.includes(L.formation_coherente)?L.formation_coherente:'');met('synthese',L.synthese);met('observations',L.observations);
+    FE_DOSSIER.forEach(([k])=>{met('dossier.'+k+'.app',L['dossier_'+k+'_appreciation']);met('dossier.'+k+'.pts',pts(L['dossier_'+k+'_points'],2))});
+    const id=[];const numL=String(L.num||'').replace(/\D/g,'');
+    if(numL&&c.num&&numL!==String(c.num).replace(/\D/g,''))id.push('N° Parcoursup : fiche « '+numL+' », appli « '+c.num+' »');
+    if(L.nom&&c.nom&&!norm(L.nom).includes(norm(c.nom))&&!norm(c.nom).includes(norm(L.nom)))id.push('Nom : fiche « '+L.nom+' », appli « '+c.nom+' »');
+    if(numL&&!c.num)c.num=numL;if(L.nom&&!c.nom)c.nom=L.nom;if(L.prenom&&!c.prenom)c.prenom=L.prenom;
+    const t=feTotaux(f),nf=feNum(L.note_finale);
+    renderFiche(true);
+    const msg=[];
+    if(id.length)msg.push('ATTENTION, la fiche semble concerner un autre candidat :\n'+id.join('\n'));
+    if(conflits.length)msg.push(conflits.length+' rubrique(s) déjà remplie(s) n\'ont pas été remplacées.');
+    if(nf!==null&&t.finale!==null&&Math.abs(nf-t.finale)>0.01)msg.push('Note finale écrite sur la fiche : '+String(nf).replace('.',',')+'/20, total des points lus : '+String(t.finale).replace('.',',')+'/20. Vérifiez les points.');
+    if(msg.length)alert(msg.join('\n\n'));
+    const dt=(L.douteux||[]).length;
+    toast(FE_LU.size?FE_LU.size+' rubriques lues : vérifiez-les (surlignées en jaune)'+(dt?', '+dt+' lecture(s) incertaine(s)':'')+', puis Enregistrer':'Rien de nouveau lu sur ces photos',7000);
+  }catch(e){console.error(e);toast('Lecture impossible : '+(e.message||e),7000)}
+  finally{const b=document.getElementById('btnLire');if(b){b.disabled=false;b.textContent='📷 Lire la fiche papier (photos)'}}
 }
-function labelChamp(k){const f=C_FIELDS.find(x=>Array.isArray(x)&&x[0]===k);return f?f[1]:k}
 function saveForm(){
   collect();const o=DRAFT;
   if(!o.nom&&!o.num){toast('Renseignez au moins un nom ou un n° de candidat');return}
