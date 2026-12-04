@@ -341,7 +341,7 @@ async function lireFicheFichier(file){
   const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture en cours…'}
   try{
     const image=await ficheImage(file);
-    const r=await(await sbFetch('/functions/v1/lire-fiche',{method:'POST',body:JSON.stringify({image})})).json();
+    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({image})})).json();
     if(r.erreur)throw new Error(r.erreur);
     if(!DRAFT)return;collect();
     const f=r.champs||{},lus=[],conflits=[],D=DRAFT,txt=x=>String(x==null?'':x).trim();
