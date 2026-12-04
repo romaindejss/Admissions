@@ -386,7 +386,7 @@ function renderFiche(keepScroll){
    </table><div class="fe-bar">${s.bareme.join('<br>')}</div>`;
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet fe-sheet" id="fe">
   <div class="fe-head"><div class="fe-titre">FICHE D'ÉVALUATION INDIVIDUELLE<br>AUX FORMATIONS DE N6<div class="fe-sous">ASS – ES – EJE</div></div></div>
-  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button></div><div id="feLire" class="fe-lire" style="display:none"></div>
+  <div class="row" style="margin:10px 0"><button type="button" class="btn" id="btnLire" onclick="lireFiche()">📷 Lire la fiche papier (photos)</button><select id="feMoteur" style="max-width:230px" onchange="localStorage.setItem('feMoteur',this.value)"><option value="mistral" ${localStorage.getItem('feMoteur')!=='claude'?'selected':''}>Lecture : Mistral (gratuit)</option><option value="claude" ${localStorage.getItem('feMoteur')==='claude'?'selected':''}>Lecture : Claude (payant)</option></select></div><div id="feLire" class="fe-lire" style="display:none"></div>
   <div class="fe-p"><div class="fe-l"><span class="fe-k">Site :</span> ${FE_SITES.map(x=>feBox('site',f.site,x)).join('')}</div>
    <div class="fe-g2"><label>Date de l'entretien<input type="date" data-f="date" value="${feA(f.date)}" oninput="feMaj()"></label><label>Nom du jury<input data-f="jury" value="${feA(f.jury)}" oninput="feMaj()"></label>
    <label>Nom et prénom du candidat<input value="${feA(((c.nom||'')+' '+(c.prenom||'')).trim())}" disabled></label><label>N° Parcoursup<input value="${feA(c.num)}" disabled></label></div>
@@ -457,7 +457,7 @@ async function lireFicheFichiers(files){
   const btn=document.getElementById('btnLire');if(btn){btn.disabled=true;btn.textContent='Lecture de '+files.length+' photo'+(files.length>1?'s':'')+' en cours…'}
   try{
     const images=[];for(const f of files)images.push(await ficheImage(f));
-    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({images})})).json();
+    const r=await(await sbFetch('/functions/v1/lire_fiche',{method:'POST',body:JSON.stringify({images,moteur:localStorage.getItem('feMoteur')==='claude'?'claude':'mistral'})})).json();
     if(r.erreur)throw new Error(r.erreur);
     if(!DRAFT)return;collectFiche();
     const L=r.champs||{},f=DRAFT.fiche,c=DRAFT,conflits=[],vide=v=>v==null||v===''||(Array.isArray(v)&&!v.length);
@@ -476,10 +476,10 @@ async function lireFicheFichiers(files){
     if(numL&&!c.num)c.num=numL;if(L.nom&&!c.nom)c.nom=L.nom;if(L.prenom&&!c.prenom)c.prenom=L.prenom;
     const t=feTotaux(f),nf=feNum(L.note_finale);
     renderFiche(true);
-    const z=document.getElementById('feLire'),src={annotation:'lue',texte:'lue (via le texte)',aucune:'rien de reconnu'};
+    const z=document.getElementById('feLire'),src={image:'lue (image)',annotation:'lue',texte:'lue (via le texte)',claude:'lue par Claude',aucune:'rien de reconnu'};
     if(z){z.style.display='block';
       z.innerHTML=!r.diag?'<b>⚠ La fonction lire_fiche de Supabase n\'est pas la dernière version.</b> Remplacez son code par le nouvel index.ts puis Deploy.'
-       :'<b>Résultat de la lecture :</b> '+FE_LU.size+' rubrique(s) remplie(s). '+r.diag.map((d,i)=>'Photo '+(i+1)+' : '+(src[d.source]||d.source)+' ('+d.caracteres+' caractères de texte)').join(' · ')
+       :'<b>Résultat de la lecture :</b> '+FE_LU.size+' rubrique(s) remplie(s). '+r.diag.map((d,i)=>'Photo '+(i+1)+' : '+(src[d.source]||d.source)+(d.caracteres?' ('+d.caracteres+' caractères de texte)':'')).join(' · ')
         +(r.texte?'<details><summary>Voir le texte lu par Mistral (non enregistré)</summary><pre>'+esc(r.texte)+'</pre></details>':'');}
     const msg=[];
     if(id.length)msg.push('ATTENTION, la fiche semble concerner un autre candidat :\n'+id.join('\n'));
