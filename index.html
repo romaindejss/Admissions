@@ -185,7 +185,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}
 </style>
 </head>
 <body>
-<header><div class="hrow"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 10-5 10 5-10 5L2 9z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v5"/></svg></span><div><h1>Admissions</h1><small id="sub"></small></div><div id="cloud" onclick="go('set')"></div></div></header>
+<header><div class="hrow"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 10-5 10 5-10 5L2 9z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v5"/></svg></span><div><h1>Admissions</h1><small id="sub"></small></div><div id="cloud" onclick="go(JURY()?'ent':'set')"></div></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
 <div id="modal"></div>
@@ -324,7 +324,8 @@ function go(v){view=v;render();window.scrollTo(0,0)}
 function toast(m,ms){const t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(m)+'</div>';clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',ms||2800)}
 
 function render(){
-  document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')" title="${t[3]}">${t[1]}<span class="sl">${t[2]}</span><span class="ll">${t[3]}</span></button>`).join('');
+  if(JURY()&&view!=='ent')view='ent';
+  document.getElementById('nav').innerHTML=TABS.filter(t=>!JURY()||t[0]==='ent').map(t=>`<button class="${view===t[0]?'on':''}" onclick="go('${t[0]}')" title="${t[3]}">${t[1]}<span class="sl">${t[2]}</span><span class="ll">${t[3]}</span></button>`).join('');
   const tb=TABS.find(t=>t[0]===view);document.querySelector('header h1').textContent=tb?tb[3]:(view==='journal'?'Journal':'Admissions');
   const nv=DB.cands.reduce((n,c)=>n+c.voeux.length,0);
   cloudStatus();document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'')+' · '+nv+' vœu'+(nv>1?'x':'');
@@ -391,6 +392,7 @@ function fieldHTML(f,o,s){
   return`<label>${l}<input type="text" ${d} value="${esc(v)}"></label>`;
 }
 function openForm(id){
+  if(JURY())return;
   if(id){const c=byId(id);if(!c)return;DRAFT=clone(c)}else DRAFT={voeux:[newV({})]};
   renderForm();
 }
@@ -601,7 +603,7 @@ async function psxRun(inp){
       if(!r){msg.push(f.name+' : annulé');continue}
       msg.push(f.name+' : '+r.kept+' candidat'+(r.kept>1?'s':'')+(r.kept?'':' (aucun)')+(r.cols&&r.cols<PSX_COLS?' ⚠ '+r.cols+' colonnes au lieu de '+PSX_COLS+' : il manque des colonnes, utilisez le classeur .xlsx':''));
       if(r.kept){const name=f.name.replace(/\.(csv|txt|xlsx)$/i,'')+(r.sheet?'-'+r.sheet.replace(/[^\w-]+/g,'-'):'')+'-'+(ALL?'tous-les-sites':shortSite(x).replace(/[^\w-]+/g,'-'))+'.csv',b=new Blob([r.out],{type:'text/csv'});
-        setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)},500*k++)}
+        setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)},500*k++)}
     }catch(e){console.error(e);closeModal();msg.push(f.name+' : '+(e.message||e))}
   }
   toast(lab+' — '+msg.join(' · '),9000);
@@ -680,7 +682,7 @@ function saveSet(){
   save();render();toast('Réglages enregistrés');
 }
 function csvCell(v){let s=v==null?'':String(v);if(/^[=+\-@]/.test(s))s="'"+s;return /[";\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-function download(name,type,text){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function download(name,type,text){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)}
 const rowsOf=cs=>{const o=[];cs.forEach(c=>c.voeux.forEach(v=>o.push({c,v})));return o};
 const cLabel=f=>f[0]==='site'?"Site de l'entretien":f[1];
 function exportCSV(rows,name){
@@ -1003,12 +1005,14 @@ async function sbFetch(path,opt,retry){
   return r;
 }
 async function sbAll(t,sel,filter){const out=[];for(let o=0;;o+=1000){const a=await(await sbFetch('/rest/v1/'+t+'?select='+(sel||'id,data,updated_at')+(filter||'')+'&order=id&limit=1000&offset='+o)).json();out.push(...a);if(a.length<1000)break}return out}
-function sbSchedule(){if(!SBS)return;clearTimeout(SY.timer);SY.state='dirty';cloudStatus();SY.timer=setTimeout(()=>sbSync(false),2000)}
+function sbSchedule(){if(!SBS||JURY())return;clearTimeout(SY.timer);SY.state='dirty';cloudStatus();SY.timer=setTimeout(()=>sbSync(false),2000)}
 async function sbSync(manual){
   if(!SBS)return;
   if(SY.busy){SY.again=true;return}
   SY.busy=true;SY.state='sync';cloudStatus();
   try{
+    const avant=SBS.role;await sbRole();
+    if(JURY()){if(avant!=='jury'){DB.cands=[]}await juryPull();SY.pulled=Date.now();SY.state='ok';SY.last=Date.now();SY.err='';if(view!=='ent')view='ent';entEnvoyer();return}
     const doPull=manual||!SY.pulled||Date.now()-SY.pulled>60000,hadLocal=DB.cands.length>0;let replaced=false;
     if(doPull){
       const full=manual==='full'||!SS.cur||Date.now()-(SS.fullAt||0)>864e5;
@@ -1115,7 +1119,7 @@ async function sbLogin(){
 }
 function sbLogout(){
   if(!confirm('Se déconnecter ?'))return;
-  const wipeLocal=confirm('Effacer aussi les données de cet appareil ?\n\nOK = effacer la copie locale (les données restent sur le serveur).\nAnnuler = les garder sur cet appareil.');
+  const wipeLocal=JURY()||confirm('Effacer aussi les données de cet appareil ?\n\nOK = effacer la copie locale (les données restent sur le serveur).\nAnnuler = les garder sur cet appareil.');
   SBS=null;localStorage.removeItem(SBK);SY.state='off';
   if(wipeLocal){DB.cands=[];SS={init:false,map:{},sh:''};saveLocal()}
   persistSS();cloudStatus();render();toast('Déconnecté');
@@ -1201,9 +1205,9 @@ function vEnt(){
   <label>Site de l'entretien<select onchange="ENT.site=this.value;localStorage.setItem('admissions-ent-site',this.value);ENT.lim=60;render()"><option value="">Tous les sites</option>${S.sitesEntretien.map(x=>`<option ${x===ENT.site?'selected':''}>${esc(x)}</option>`).join('')}</select></label></div>
   <input type="search" style="margin-top:8px" placeholder="Rechercher le candidat (nom, prénom, n°)" value="${esc(ENT.q)}" oninput="ENT.q=this.value;ENT.lim=60;entListe()"></div>
   <div id="entL">${entListeHTML(list,fait)}</div>
-  <h2>Secours</h2><div class="card"><div class="mut">Si l'application ne fonctionne pas, le jury utilise la fiche autonome (elle marche sans connexion) puis clique sur « Sauver les réponses ». Vous importez ensuite ici les fichiers .json : la note et les photos arrivent sur le bon candidat.</div>
+  ${JURY()?`<h2>Compte</h2><div class="card"><div>Connecté (jury) : <b>${esc(SBS.email)}</b></div><div class="row" style="margin-top:10px"><button class="btn sec" onclick="sbSync(true)">Mettre à jour la liste</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`:`<h2>Secours</h2><div class="card"><div class="mut">Si l'application ne fonctionne pas, le jury utilise la fiche autonome (elle marche sans connexion) puis clique sur « Sauver les réponses ». Vous importez ensuite ici les fichiers .json : la note et les photos arrivent sur le bon candidat.</div>
   <div class="row" style="margin-top:10px"><a class="btn sec" href="fiche-fe.html" target="_blank" rel="noopener">Fiche FE autonome</a><a class="btn sec" href="fiche-fe-emploi.html" target="_blank" rel="noopener">Fiche situation d'emploi autonome</a></div>
-  <label>Importer des fiches (.json, plusieurs à la fois)<input type="file" accept=".json,application/json" multiple onchange="entImporter(this)"></label></div>`;
+  <label>Importer des fiches (.json, plusieurs à la fois)<input type="file" accept=".json,application/json" multiple onchange="entImporter(this)"></label></div>`}`;
 }
 function entListe(){const el=document.getElementById('entL');if(!el)return;const S=DB.settings,q=norm(ENT.q);const list=DB.cands.filter(c=>(!ENT.site||c.site===ENT.site)&&(!q||norm(c.nom+' '+c.prenom+' '+c.num).includes(q))).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));el.innerHTML=entListeHTML(list,list.filter(c=>c.entretien).length)}
 function entListeHTML(list,fait){
@@ -1264,11 +1268,10 @@ async function entValider(){
     const r=await entEnregistrer(c,ENT.m,d,photos);
     const pdf=await w.enregistrerPdf(true),pdfOk=!!(pdf&&pdf.blob);
     if(pdfOk)download(pdf.nom,'application/pdf',pdf.blob);
-    entTelecharger(r);
     if(d.jury)localStorage.setItem('admissions-jury',d.jury);
     w.effacerBrouillon();
     entFermer();
-    toast('Fiche validée · '+(pdfOk?'PDF et sauvegarde téléchargés':'sauvegarde téléchargée (PDF non créé : utilisez Imprimer)')+(note!=null&&note<=DB.settings.seuil?' · passe en commission':''),5000);
+    entFin(pdfOk?pdf:null,note!=null&&note<=DB.settings.seuil);
   }catch(e){console.error(e);alert('La fiche n\'a pas pu être validée : '+e.message+'\nLe brouillon reste sur la tablette.');if(btn){btn.disabled=false;btn.textContent='✓ Valider la fiche'}}
 }
 /* enregistre une fiche (validation ou import) : copie locale, résumé + note sur le candidat, file d'envoi */
@@ -1278,12 +1281,20 @@ async function entEnregistrer(c,m,d,photos){
   const r={candId:c.id,num:c.num||'',nom:c.nom||'',prenom:c.prenom||'',modele:m,donnees:dd,photos:photos||[],valideLe:new Date().toISOString(),par:SBS?SBS.email:'',envoye:false};
   await IDB.put(r);
   c.entretien={modele:m,note:note==null?'':note,oral:dd.total_oral==null?'':dd.total_oral,dossier:dd.total_dossier==null?'':dd.total_dossier,jury:dd.jury||'',date:dd.date||'',photos:r.photos.length,valideLe:r.valideLe,par:r.par};
+  r.resume=c.entretien;r.note=note==null?null:note;await IDB.put(r);
   if(note!=null)c.note=note;
   c.ficheRecue=true;
   if(dd.site&&!c.site){const s=DB.settings.sitesEntretien.find(x=>norm(x).includes(norm(dd.site)));if(s)c.site=s}
   save();entCompter();setTimeout(()=>entEnvoyer(),300);
   return r;
 }
+/* fenêtre de fin : le PDF est téléchargé automatiquement ; le bouton permet de le retélécharger si la tablette l'a bloqué */
+let ENT_PDF=null;
+function entFin(pdf,comm){ENT_PDF=pdf;
+  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Fiche validée</h3>
+  ${pdf?`<div>Le PDF a été téléchargé : <b>${esc(pdf.nom)}</b></div><div class="mut" style="margin-top:4px">Vous ne le voyez pas dans les téléchargements ? Touchez le bouton ci-dessous.</div>`:'<div class="banner">Le PDF n\'a pas pu être créé. La fiche est bien enregistrée : rouvrez-la et utilisez « Imprimer ».</div>'}
+  ${comm?'<div style="margin-top:8px"><span class="badge bad">Note ≤ '+esc(DB.settings.seuil)+' : passe en commission</span></div>':''}
+  <div class="row" style="margin-top:14px">${pdf?'<button class="btn sec" onclick="download(ENT_PDF.nom,\'application/pdf\',ENT_PDF.blob)">Télécharger le PDF</button>':''}<button class="btn" onclick="ENT_PDF=null;closeModal();render()">OK</button></div></div></div>`}
 function entTelecharger(r){const o=Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}});download(entFichierNom(r,'json'),'application/json',JSON.stringify(o,null,1))}
 async function entToutTelecharger(){const a=await IDB.all();download('fiches-entretien-tablette-'+today()+'.json','application/json',JSON.stringify(a.map(r=>Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}})),null,1));toast(a.length+' fiche(s) téléchargée(s)')}
 async function entPurger(){const a=(await IDB.all()).filter(r=>r.envoye);if(!a.length){toast('Aucune fiche envoyée à effacer');return}
@@ -1310,6 +1321,7 @@ async function entEnvoyer(manuel){
       for(let i=0;i<r.photos.length;i++)await sbDepot(r.candId+'/photo-'+(i+1)+'.jpg',dataBlob(r.photos[i].src));
       const meta={candId:r.candId,num:r.num,nom:r.nom,prenom:r.prenom,modele:r.modele,valideLe:r.valideLe,par:r.par,photos:r.photos.map((p,i)=>({fichier:'photo-'+(i+1)+'.jpg',w:p.w,h:p.h})),donnees:r.donnees};
       await sbDepot(r.candId+'/fiche.json',new Blob([JSON.stringify(meta)],{type:'application/json'}));
+      if(JURY())await sbFetch('/rest/v1/rpc/jury_valider',{method:'POST',body:JSON.stringify({p_id:r.candId,p_entretien:r.resume||{modele:r.modele,valideLe:r.valideLe},p_note:r.note==null?null:r.note})});
       const cur=await IDB.get(r.candId);if(cur&&cur.valideLe===r.valideLe){cur.envoye=true;cur.envoyeLe=new Date().toISOString();await IDB.put(cur)}
     }
     EQ.err='';if(manuel&&a.length)toast(a.length+' fiche(s) envoyée(s)');
@@ -1351,6 +1363,24 @@ setInterval(()=>{if(EQ.attente&&!EQ.busy)entEnvoyer()},300000);
 const BK='admissions-derniere-sauvegarde';
 function bkRappel(){const t=+localStorage.getItem(BK)||0,j=Math.floor((Date.now()-t)/864e5);if(!DB.cands.length||j<1)return'';
   return`<div class="banner"><b>${t?'Dernière sauvegarde complète il y a '+j+' jour'+(j>1?'s':''):'Aucune sauvegarde complète téléchargée sur cet appareil'}.</b> Téléchargez-en une et rangez-la sur l'ordinateur.<div style="margin-top:8px"><button class="btn sm" onclick="backup()">Télécharger la sauvegarde (JSON)</button></div></div>`}
+
+/* ====================== RÔLE JURY ======================
+   Un compte inscrit comme « jury » dans la table roles (Supabase) ne voit que l'onglet Entretien : liste réduite des candidats
+   (fonction jury_candidats) et validation des fiches (fonction jury_valider). Le serveur bloque tout le reste. */
+const JURY=()=>!!(SBS&&SBS.role==='jury');
+async function sbRole(){
+  try{const r=await sbFetch('/rest/v1/rpc/mon_role',{method:'POST',body:'{}'});const v=await r.json();SBS.role=v==='jury'?'jury':'admin'}
+  catch(e){if(/serveur 404|PGRST202/.test(e.message))SBS.role='admin';else throw e}
+  localStorage.setItem(SBK,JSON.stringify(SBS));
+}
+async function juryPull(){
+  const rows=await(await sbFetch('/rest/v1/rpc/jury_candidats',{method:'POST',body:'{}'})).json();
+  const cands=rows.map(r=>Object.assign({voeux:[]},r.data,{id:r.id}));
+  try{(await IDB.all()).filter(x=>!x.envoye).forEach(x=>{const c=cands.find(y=>y.id===x.candId);if(c){c.entretien=x.resume;if(x.note!=null)c.note=x.note}})}catch(e){}
+  DB.cands=cands;SS={init:false,map:{},sh:''};persistSS();
+  try{const rs=await sbAll('reglages');if(rs[0]&&rs[0].data)DB.settings=migrate(rs[0].data)}catch(e){}
+  saveLocal();
+}
 
 /* ====================== DÉMARRAGE ====================== */
 render();
