@@ -405,7 +405,7 @@ function renderForm(keepScroll){
   const al=c.id?alertes(c):[];
   document.getElementById('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="sheet"><h3>${c.id?esc(NOM(c)+' '+(c.prenom||'')):'Nouveau candidat'}</h3>${c.id&&al.length?`<div>${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}</div>`:''}<form id="frm" onsubmit="return false">${html}</form>
   <div class="row" style="margin-top:16px"><button type="button" class="btn sec" onclick="openFiche()">📝 Fiche d'évaluation de l'entretien${DRAFT.fiche&&feTotaux(DRAFT.fiche).finale!==null?' ('+String(feTotaux(DRAFT.fiche).finale).replace('.',',')+'/20)':''}</button></div>
-  ${c.id?`<div class="row" style="margin-top:10px"><button type="button" class="btn sec" onclick="const i=DRAFT.id;closeModal();entOuvrir(i)">Fiche d'entretien FE${c.entretien?' validée'+(c.entretien.note!==''&&c.entretien.note!=null?' ('+String(c.entretien.note).replace('.',',')+'/20)':''):''} : ouvrir</button></div>`:''}
+  ${c.id?`<div class="row" style="margin-top:10px"><button type="button" class="btn sec" onclick="const i=DRAFT.id;closeModal();entOuvrir(i)">Fiche d'entretien FE${c.entretien?' validée'+(c.entretien.note!==''&&c.entretien.note!=null?' ('+String(c.entretien.note).replace('.',',')+'/20)':''):''} : ouvrir</button>${c.entretien&&!JURY()?`<button type="button" class="btn bad" onclick="entSupprimer(DRAFT.id)">Supprimer la fiche</button>`:''}</div>`:''}
   <div class="row" style="margin-top:16px"><button class="btn" onclick="saveForm()">Enregistrer</button><button class="btn sec" onclick="closeModal()">Annuler</button>${c.id?`<button class="btn bad" onclick="delCand('${c.id}')">Supprimer</button>`:''}</div></div></div>`;
   if(keepScroll)document.querySelector('#modal .sheet').scrollTop=top;
 }
@@ -1072,6 +1072,7 @@ function diffC(o,n){
   const om=new Map((o.voeux||[]).map(v=>[v.id,v])),nm=new Map(n.voeux.map(v=>[v.id,v])),vl=v=>formShort(v.formation)+' ('+(v.voie||'')+')';
   n.voeux.forEach(v=>{const p=om.get(v.id);if(!p){d.push('Vœu ajouté : '+vl(v));return}VLIST.forEach(f=>{const a=p[f[0]],b=v[f[0]];if(cj(a)!==cj(b)&&!(empty(a)&&empty(b)))d.push(vl(v)+' — '+f[1]+' : '+fv(f,a)+' → '+fv(f,b))})});
   (o.voeux||[]).forEach(v=>{if(!nm.has(v.id))d.push('Vœu retiré : '+vl(v))});
+  if(o.entretien&&!n.entretien)d.unshift('Fiche d\'entretien supprimée');else if(n.entretien&&cj(o.entretien)!==cj(n.entretien))d.push('Fiche d\'entretien validée'+(n.entretien.note!==''&&n.entretien.note!=null?' : '+n.entretien.note+'/20':''));
   return d.length?{candidat_id:n.id,candidat_label:lab,action:'Modification',details:d}:null;
 }
 async function sbPrev(ids){const m=new Map();for(let i=0;i<ids.length;i+=40){const ch=ids.slice(i,i+40);(await(await sbFetch('/rest/v1/candidats?select=id,data&id=in.('+ch.map(encodeURIComponent).join(',')+')')).json()).forEach(r=>m.set(r.id,r.data))}return m}
@@ -1214,7 +1215,7 @@ function entListeHTML(list,fait){
   if(!DB.cands.length)return`<div class="card mut">Aucun candidat sur cet appareil. ${SBS?'Patientez pendant la synchronisation.':'Connectez-vous (Réglages) pour récupérer la liste.'}</div>`;
   return`<div class="mut" style="margin:0 4px 6px">${list.length} candidat${list.length>1?'s':''} · ${fait} fiche${fait>1?'s':''} validée${fait>1?'s':''}${list.length>ENT.lim?' · '+ENT.lim+' affichés':''}</div>`+list.slice(0,ENT.lim).map(c=>{const e=c.entretien,b=entBrouillon(c.id,'fe')||entBrouillon(c.id,'emploi'),n=e?num(e.note):null;
     return`<div class="card cand" onclick="entOuvrir('${c.id}')"><div class="t">${esc(NOM(c))} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc(entFormsOf(c).join(' · ')||c.voeux.map(v=>formShort(v.formation)).join(' · '))}${c.site?' · '+esc(shortSite(c.site)):''}</div>
-    <div>${e?`<span class="badge ok">Fiche validée${n!==null?' · '+entNoteTxt(n)+'/20':''}</span>${n!==null&&n<=DB.settings.seuil?'<span class="badge bad">Commission</span>':''}${e.photos?`<span class="badge">${e.photos} photo${e.photos>1?'s':''}</span>`:''}`:''}${b?`<span class="badge warn">${e?'Modifications non validées':'Brouillon en cours'}</span>`:''}${!e&&!b?'<span class="badge">À faire</span>':''}</div></div>`}).join('')+(list.length>ENT.lim?`<button class="btn sec" style="width:100%" onclick="ENT.lim+=60;entListe()">Afficher plus</button>`:'');
+    <div>${e?`<span class="badge ok">Fiche validée${n!==null?' · '+entNoteTxt(n)+'/20':''}</span>${n!==null&&n<=DB.settings.seuil?'<span class="badge bad">Commission</span>':''}${e.photos?`<span class="badge">${e.photos} photo${e.photos>1?'s':''}</span>`:''}`:''}${b?`<span class="badge warn">${e?'Modifications non validées':'Brouillon en cours'}</span>`:''}${!e&&!b?'<span class="badge">À faire</span>':''}${e&&!JURY()?`<button class="btn bad sm" style="float:right;margin-top:2px" onclick="event.stopPropagation();entSupprimer('${c.id}')">Supprimer la fiche</button>`:''}</div></div>`}).join('')+(list.length>ENT.lim?`<button class="btn sec" style="width:100%" onclick="ENT.lim+=60;entListe()">Afficher plus</button>`:'');
 }
 function entQueueHTML(){
   const st=!EQ.attente?'':(EQ.busy?'Envoi en cours…':!SBS?'Connectez-vous (Réglages) pour les envoyer.':!navigator.onLine?'Hors ligne : envoi automatique au retour de la connexion.':EQ.err?'Erreur : '+EQ.err:'');
@@ -1381,6 +1382,28 @@ async function juryPull(){
   DB.cands=cands;SS={init:false,map:{},sh:''};persistSS();
   try{const rs=await sbAll('reglages');if(rs[0]&&rs[0].data)DB.settings=migrate(rs[0].data)}catch(e){}
   saveLocal();
+}
+
+/* --- suppression d'une fiche (comptes complets seulement ; le serveur refuse aux comptes jury) --- */
+async function entSupprimer(id){
+  const c=byId(id);if(!c||JURY())return;
+  if(!c.entretien){toast('Ce candidat n\'a pas de fiche validée');return}
+  if(SBS&&!navigator.onLine){toast('Connexion nécessaire pour supprimer la fiche sur le serveur',5000);return}
+  if(!confirm('Supprimer la fiche d\'entretien de '+NOM(c)+' '+(c.prenom||'')+' ?\n\nLa note, le résumé, la fiche et les photos (serveur et tablette) seront effacés. Les PDF déjà téléchargés ne sont pas touchés.'))return;
+  try{
+    if(SBS){
+      const l=await(await sbStockage('list/'+ENT_BUCKET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefix:id+'/',limit:1000})})).json();
+      const noms=(l||[]).filter(x=>x&&x.name).map(x=>id+'/'+x.name);
+      if(noms.length)await sbStockage(ENT_BUCKET,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:noms})});
+    }
+    try{await IDB.del(id)}catch(e){}
+    ['fe','emploi'].forEach(m=>{try{localStorage.removeItem('appli_'+entCle(id,m))}catch(e){}
+      try{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>{try{r.result.transaction('p','readwrite').objectStore('p').delete('appli_'+entCle(id,m))}catch(e){}}}catch(e){}});
+    const ancienne=c.entretien.note;
+    delete c.entretien;c.note='';c.ficheRecue=false;c.ficheSupprimee=new Date().toISOString();
+    save();closeModal();render();entCompter();
+    toast('Fiche supprimée'+(ancienne!==''&&ancienne!=null?' (note '+entNoteTxt(ancienne)+'/20 retirée)':''),4000);
+  }catch(e){console.error(e);alert('Suppression impossible : '+e.message)}
 }
 
 /* ====================== DÉMARRAGE ====================== */
