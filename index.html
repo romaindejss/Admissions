@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Admissions">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f2747">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232563eb%22%2F%3E%3Cstop%20offset%3D%22.55%22%20stop-color%3D%22%23163a78%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230f2747%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Cg%20transform%3D%22translate%280%200%29%20scale%281.0%29%22%3E%3Cpath%20d%3D%22M22%2078%20L50%2020%20L78%2078%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%229.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M36%2060%20L46.5%2070%20L67%2047%22%20fill%3D%22none%22%20stroke%3D%22%237dd3fc%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -172,7 +173,7 @@ tr:hover td{background:#f8fafc}
 @media(min-width:1024px){
   nav{background:var(--navy);box-shadow:none}
   nav::before{content:"Admissions";position:absolute;top:22px;left:58px;color:#fff;font-weight:700;font-size:17px;letter-spacing:-.01em}
-  nav::after{content:"";position:absolute;top:18px;left:18px;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#3b82f6,#1d4ed8)}
+  nav::after{content:"";position:absolute;top:16px;left:16px;width:34px;height:34px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232563eb%22%2F%3E%3Cstop%20offset%3D%22.55%22%20stop-color%3D%22%23163a78%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230f2747%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22url%28%23g%29%22%2F%3E%3Cg%20transform%3D%22translate%280%200%29%20scale%281.0%29%22%3E%3Cpath%20d%3D%22M22%2078%20L50%2020%20L78%2078%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%229.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M36%2060%20L46.5%2070%20L67%2047%22%20fill%3D%22none%22%20stroke%3D%22%237dd3fc%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat}
   nav button{color:#a9b8d0}
   nav button:hover{background:rgba(255,255,255,.06);color:#fff}
   nav button.on{background:rgba(59,130,246,.18);color:#fff;box-shadow:inset 3px 0 0 #60a5fa}
@@ -182,10 +183,30 @@ tr:hover td{background:#f8fafc}
 .ent-ov iframe{border:0;width:100%;height:100%;display:block}
 body.ent-on{overflow:hidden}
 a.btn{text-decoration:none;display:inline-block;text-align:center}
+/* logo */
+.logo,header .logo{background:none!important;border:0!important;padding:0;width:38px;height:38px}
+.logo svg{width:38px!important;height:38px!important;display:block;filter:drop-shadow(0 1px 2px rgba(15,39,71,.25))}
+/* écran de connexion */
+body.login-on{overflow:hidden}
+.login{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:24px 16px;overflow:auto;
+ background:radial-gradient(1200px 600px at 15% -10%,#2563eb 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,#1e3a8a 0%,transparent 55%),#0f2747}
+.lg-box{width:100%;max-width:400px;background:#fff;border-radius:20px;padding:30px 26px 22px;box-shadow:0 24px 60px rgba(2,10,30,.45);display:flex;flex-direction:column}
+.lg-logo{width:76px;height:76px;margin:0 auto 12px}.lg-logo svg{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 14px rgba(29,78,216,.35))}
+.lg-box h1{margin:0;text-align:center;font-size:24px;color:var(--navy);letter-spacing:-.01em}
+.lg-sous{margin:4px 0 18px;text-align:center;color:var(--mut);font-size:13.5px}
+.lg-box label{font-weight:600;color:var(--ink);font-size:13.5px;margin-top:10px}
+.lg-box input{font-size:16px;padding:12px 13px;margin-top:5px}
+.lg-pw{position:relative;display:block}.lg-pw input{padding-right:84px}
+.lg-oeil{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin-top:2.5px;border:0;background:var(--tint);color:var(--brand);font:inherit;font-size:12.5px;font-weight:600;padding:6px 9px;border-radius:8px;cursor:pointer}
+.lg-err{display:none;margin-top:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:9px 11px;font-size:13.5px}
+.lg-btn{margin-top:16px;width:100%;padding:13px;font-size:16px}
+.lg-btn:disabled{opacity:.7;cursor:wait}
+.lg-sans{margin-top:10px;border:0;background:none;color:var(--mut);font:inherit;font-size:12.5px;text-decoration:underline;cursor:pointer}
+.lg-pied{margin:14px 0 0;text-align:center;color:#94a3b8;font-size:11.5px;line-height:1.5}
 </style>
 </head>
 <body>
-<header><div class="hrow"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 10-5 10 5-10 5L2 9z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v5"/></svg></span><div><h1>Admissions</h1><small id="sub"></small></div><div id="cloud" onclick="go(JURY()?'ent':'set')"></div></div></header>
+<header><div class="hrow"><span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="lgH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset=".55" stop-color="#163a78"/><stop offset="1" stop-color="#0f2747"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="url(#lgH)"/><g transform="translate(0 0) scale(1.0)"><path d="M22 78 L50 20 L78 78" fill="none" stroke="#fff" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 60 L46.5 70 L67 47" fill="none" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g></svg></span><div><h1>Admissions</h1><small id="sub"></small></div><div id="cloud" onclick="go(JURY()?'ent':'set')"></div></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
 <div id="modal"></div>
@@ -993,7 +1014,7 @@ function cloudStatus(){const e=document.getElementById('cloud');if(!e)return;con
 function sbStore(j,email){SBS={access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+(j.expires_in||3600),email:email||(j.user&&j.user.email)||''};localStorage.setItem(SBK,JSON.stringify(SBS))}
 async function sbRefresh(){
   const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:SBS.refresh})});
-  if(!r.ok){if(r.status>=400&&r.status<500){SBS=null;localStorage.removeItem(SBK);SY.state='off';cloudStatus()}throw new Error('session expirée, reconnectez-vous')}
+  if(!r.ok){if(r.status>=400&&r.status<500){SBS=null;localStorage.removeItem(SBK);SY.state='off';cloudStatus();loginModal('Votre session a expiré. Reconnectez-vous.')}throw new Error('session expirée, reconnectez-vous')}
   sbStore(await r.json(),SBS.email);
 }
 async function sbToken(){if(!SBS)throw new Error('non connecté');if(SBS.exp-60<Date.now()/1000)await sbRefresh();return SBS.access}
@@ -1104,26 +1125,49 @@ function vJournal(){
 function jCard(){
   return`<h2>Journal</h2><div class="card"><div class="mut">Historique des modifications faites par chaque utilisateur.</div><button class="btn sec" style="margin-top:10px" onclick="J.rows=null;go('journal')" ${SBS?'':'disabled style="opacity:.5"'}>Ouvrir le journal</button>${SBS?'':'<div class="mut" style="margin-top:6px">Connexion requise.</div>'}${SY.jerr?`<div class="mut" style="margin-top:6px;color:var(--bad)">Journal indisponible : ${esc(SY.jerr)}</div>`:''}</div>`;
 }
-function loginModal(){
-  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Connexion</h3><div class="mut">Connectez-vous pour retrouver vos données sur tous vos appareils (serveur sécurisé, Union européenne).</div>
-  <label>Email<input id="lgE" type="email" autocomplete="username"></label><label>Mot de passe<input id="lgP" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></label>
-  <div class="row" style="margin-top:14px"><button class="btn" onclick="sbLogin()">Se connecter</button><button class="btn sec" onclick="closeModal()">Continuer sans connexion</button></div></div></div>`;
+/* ====================== ÉCRAN DE CONNEXION ====================== */
+const LOGO_SVG=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="lgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset=".55" stop-color="#163a78"/><stop offset="1" stop-color="#0f2747"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="url(#lgG)"/><g transform="translate(0 0) scale(1.0)"><path d="M22 78 L50 20 L78 78" fill="none" stroke="#fff" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 60 L46.5 70 L67 47" fill="none" stroke="#7dd3fc" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+function loginModal(err){
+  if(document.getElementById('login'))return loginErr(err);
+  const d=document.createElement('div');d.id='login';d.className='login';
+  d.innerHTML=`<form class="lg-box" onsubmit="sbLogin();return false" novalidate>
+   <div class="lg-logo">${LOGO_SVG}</div>
+   <h1>Admissions</h1><p class="lg-sous">Service des admissions · accès réservé</p>
+   <label>Adresse e-mail<input id="lgE" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required></label>
+   <label>Mot de passe<span class="lg-pw"><input id="lgP" type="password" autocomplete="current-password" required><button type="button" class="lg-oeil" onclick="const i=document.getElementById('lgP');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Afficher':'Masquer'">Afficher</button></span></label>
+   <div id="lgErr" class="lg-err" role="alert"></div>
+   <button id="lgBtn" class="btn lg-btn" type="submit">Se connecter</button>
+   <button type="button" class="lg-sans" onclick="loginFermer()">Continuer sans connexion (données sur cet appareil uniquement)</button>
+   <p class="lg-pied">Mot de passe oublié ou pas de compte : contactez le service des admissions.<br>Données hébergées dans l'Union européenne.</p></form>`;
+  document.body.appendChild(d);document.body.classList.add('login-on');
+  setTimeout(()=>{const e=document.getElementById('lgE');if(e)e.focus()},50);loginErr(err);
 }
+function loginErr(m){const e=document.getElementById('lgErr');if(e){e.textContent=m||'';e.style.display=m?'block':'none'}}
+function loginFermer(){const d=document.getElementById('login');if(d)d.remove();document.body.classList.remove('login-on')}
 async function sbLogin(){
-  const email=document.getElementById('lgE').value.trim(),pw=document.getElementById('lgP').value;
-  if(!email||!pw){toast('Email et mot de passe requis');return}
+  const email=document.getElementById('lgE').value.trim(),pw=document.getElementById('lgP').value,btn=document.getElementById('lgBtn');
+  if(!email||!pw)return loginErr(!email?'Saisissez votre adresse e-mail.':'Saisissez votre mot de passe.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return loginErr('Cette adresse e-mail n\'est pas valide.');
+  if(!navigator.onLine)return loginErr('Pas de connexion internet. Vérifiez le Wi-Fi puis réessayez.');
+  loginErr('');btn.disabled=true;btn.textContent='Connexion…';
   try{
     const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:pw})});
-    if(!r.ok){toast(r.status===400?'Email ou mot de passe incorrect':'Connexion impossible ('+r.status+')');return}
-    sbStore(await r.json(),email);closeModal();SY.state='idle';SY.pulled=0;toast('Connecté');render();sbSync(true);
-  }catch(e){toast('Connexion impossible : pas de réseau ?')}
+    if(!r.ok){let j={};try{j=await r.json()}catch(e){}const code=j.error_code||j.code||'';
+      loginErr(code==='email_not_confirmed'?'Ce compte n\'est pas encore activé. Contactez le service des admissions.'
+        :r.status===429?'Trop de tentatives. Patientez quelques minutes avant de réessayer.'
+        :r.status===400||r.status===401?'E-mail ou mot de passe incorrect.'
+        :'Le serveur ne répond pas ('+r.status+'). Réessayez dans un instant.');
+      return}
+    sbStore(await r.json(),email);loginFermer();SY.state='idle';SY.pulled=0;toast('Connecté');render();sbSync(true);
+  }catch(e){loginErr('Connexion au serveur impossible. Vérifiez internet puis réessayez.')}
+  finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent='Se connecter'}}
 }
 function sbLogout(){
   if(!confirm('Se déconnecter ?'))return;
   const wipeLocal=JURY()||confirm('Effacer aussi les données de cet appareil ?\n\nOK = effacer la copie locale (les données restent sur le serveur).\nAnnuler = les garder sur cet appareil.');
   SBS=null;localStorage.removeItem(SBK);SY.state='off';
   if(wipeLocal){DB.cands=[];SS={init:false,map:{},sh:''};saveLocal()}
-  persistSS();cloudStatus();render();toast('Déconnecté');
+  persistSS();cloudStatus();render();toast('Déconnecté');loginModal();
 }
 function sbCard(){
   if(!SBS)return`<h2>Synchronisation</h2><div class="card"><div class="mut">Non connecté : les données restent uniquement sur cet appareil.</div><button class="btn" style="margin-top:10px" onclick="loginModal()">Se connecter au serveur</button></div>`;
