@@ -177,6 +177,11 @@ tr:hover td{background:#f8fafc}
   nav button:hover{background:rgba(255,255,255,.06);color:#fff}
   nav button.on{background:rgba(59,130,246,.18);color:#fff;box-shadow:inset 3px 0 0 #60a5fa}
 }
+/* Entretien : fiche plein écran */
+.ent-ov{position:fixed;inset:0;z-index:60;background:#e7e7e7}
+.ent-ov iframe{border:0;width:100%;height:100%;display:block}
+body.ent-on{overflow:hidden}
+a.btn{text-decoration:none;display:inline-block;text-align:center}
 </style>
 </head>
 <body>
@@ -313,7 +318,8 @@ let E={site:'',formation:'',voie:'',date:'',lieu:''};
 let CV={site:'',etat:'',date:''};
 const IC=(p)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ICO={home:IC('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),list:IC('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/>'),convoc:IC('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>'),comm:IC('<path d="M12 3v18M7 21h10"/><path d="M5 7h14"/><path d="m5 7-3 7a3.2 3.2 0 0 0 6 0L5 7zM19 7l-3 7a3.2 3.2 0 0 0 6 0l-3-7z"/>'),peda:IC('<path d="m2 9 10-5 10 5-10 5L2 9z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v5"/>'),emarg:IC('<path d="M4 20h16"/><path d="M14.5 4.5l3 3L8 17H5v-3l9.5-9.5z"/>'),set:IC('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')};
-const TABS=[['home',ICO.home,'Accueil','Tableau de bord'],['list',ICO.list,'Candidats','Candidats'],['convoc',ICO.convoc,'Convoc.','Convocations'],['comm',ICO.comm,'Commis.','Commission'],['peda',ICO.peda,'Péda','Pédagogie'],['emarg',ICO.emarg,'Émarg.','Émargement'],['set',ICO.set,'Réglages','Réglages']];
+ICO.ent=IC('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6v2.5H9z"/><path d="m9 13 2 2 4-4"/>');
+const TABS=[['home',ICO.home,'Accueil','Tableau de bord'],['list',ICO.list,'Candidats','Candidats'],['ent',ICO.ent,'Entretien','Entretiens'],['convoc',ICO.convoc,'Convoc.','Convocations'],['comm',ICO.comm,'Commis.','Commission'],['peda',ICO.peda,'Péda','Pédagogie'],['emarg',ICO.emarg,'Émarg.','Émargement'],['set',ICO.set,'Réglages','Réglages']];
 function go(v){view=v;render();window.scrollTo(0,0)}
 function toast(m,ms){const t=document.getElementById('toast');t.innerHTML='<div class="toast">'+esc(m)+'</div>';clearTimeout(toast.h);toast.h=setTimeout(()=>t.innerHTML='',ms||2800)}
 
@@ -322,11 +328,12 @@ function render(){
   const tb=TABS.find(t=>t[0]===view);document.querySelector('header h1').textContent=tb?tb[3]:(view==='journal'?'Journal':'Admissions');
   const nv=DB.cands.reduce((n,c)=>n+c.voeux.length,0);
   cloudStatus();document.getElementById('sub').textContent=DB.cands.length+' candidat'+(DB.cands.length>1?'s':'')+' · '+nv+' vœu'+(nv>1?'x':'');
-  const v={home:vHome,list:vList,convoc:vConvoc,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet,journal:vJournal}[view];
+  const v={home:vHome,ent:vEnt,list:vList,convoc:vConvoc,comm:vComm,peda:vPeda,emarg:vEmarg,set:vSet,journal:vJournal}[view];
   document.getElementById('main').innerHTML=v();
   if(view==='list')renderList();
   if(view==='convoc')renderConvoc();
   if(view==='journal'&&!J.loading&&J.rows===null)loadJournal();
+  if(view==='ent')entCompter();
 }
 
 /* ====================== ACCUEIL ====================== */
@@ -344,7 +351,7 @@ function vHome(){
   const hdrV='<tr><th></th><th>Vœux</th><th>Admis</th><th>Confirmés</th><th>Inscrits</th></tr>';
   const siteList=DB.settings.sitesEntretien.concat(cs.some(c=>!c.site)?['']:[]);
   const siteTab=`<tr><th></th><th>Candidats</th></tr>`+siteList.map(x=>{const r=cs.filter(c=>(c.site||'')===x);return`<tr><td>${esc(x)||'(sans site)'}</td><td>${r.length}</td></tr>`}).join('');
-  return`<div class="grid"><div class="stat"><b>${cs.length}</b><span>Candidats (1 entretien chacun)</span></div><div class="stat"><b>${vs.length}</b><span>Vœux (formations demandées)</span></div><button class="stat w" onclick="CV={site:'__',etat:'',date:''};go('convoc')"><b>${sans}</b><span>Sans site d'entretien</span></button></div>
+  return bkRappel()+`<div class="grid"><div class="stat"><b>${cs.length}</b><span>Candidats (1 entretien chacun)</span></div><div class="stat"><b>${vs.length}</b><span>Vœux (formations demandées)</span></div><button class="stat w" onclick="CV={site:'__',etat:'',date:''};go('convoc')"><b>${sans}</b><span>Sans site d'entretien</span></button></div>
   <h2>À traiter <span class="mut">(candidats concernés)</span></h2>${al.length?'<div class="grid">'+al.map(a=>`<button class="stat w" onclick="filt('alerte','${esc(a[0])}')"><b>${a[1]}</b><span>${esc(a[0])}</span></button>`).join('')+'</div>':'<div class="card">Aucune alerte ✓</div>'}
   <h2>Par statut <span class="mut">(vœux)</span></h2><div class="grid">${st.map(s=>`<button class="stat" onclick="filt('statut','${esc(s[0])}')"><b>${s[1]}</b><span>${esc(s[0])}</span></button>`).join('')}</div>
   <h2>Par site d'entretien</h2><div class="card scroll"><table>${siteTab}</table></div>
@@ -396,6 +403,7 @@ function renderForm(keepScroll){
   const al=c.id?alertes(c):[];
   document.getElementById('modal').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="sheet"><h3>${c.id?esc(NOM(c)+' '+(c.prenom||'')):'Nouveau candidat'}</h3>${c.id&&al.length?`<div>${al.map(a=>`<span class="badge warn">${esc(a)}</span>`).join('')}</div>`:''}<form id="frm" onsubmit="return false">${html}</form>
   <div class="row" style="margin-top:16px"><button type="button" class="btn sec" onclick="openFiche()">📝 Fiche d'évaluation de l'entretien${DRAFT.fiche&&feTotaux(DRAFT.fiche).finale!==null?' ('+String(feTotaux(DRAFT.fiche).finale).replace('.',',')+'/20)':''}</button></div>
+  ${c.id?`<div class="row" style="margin-top:10px"><button type="button" class="btn sec" onclick="const i=DRAFT.id;closeModal();entOuvrir(i)">Fiche d'entretien FE${c.entretien?' validée'+(c.entretien.note!==''&&c.entretien.note!=null?' ('+String(c.entretien.note).replace('.',',')+'/20)':''):''} : ouvrir</button></div>`:''}
   <div class="row" style="margin-top:16px"><button class="btn" onclick="saveForm()">Enregistrer</button><button class="btn sec" onclick="closeModal()">Annuler</button>${c.id?`<button class="btn bad" onclick="delCand('${c.id}')">Supprimer</button>`:''}</div></div></div>`;
   if(keepScroll)document.querySelector('#modal .sheet').scrollTop=top;
 }
@@ -723,7 +731,7 @@ function importCSV(inp){
   };
   rd.readAsText(file,'utf-8');
 }
-function backup(){download('admissions-sauvegarde-'+today()+'.json','application/json',JSON.stringify(DB,null,1))}
+function backup(){localStorage.setItem(BK,Date.now());download('admissions-sauvegarde-'+today()+'.json','application/json',JSON.stringify(DB,null,1))}
 function restore(inp){
   const file=inp.files[0];if(!file)return;
   const rd=new FileReader();
@@ -1163,9 +1171,191 @@ function psApply(){
   PS=null;save();closeModal();render();toast(nc+' candidats, '+nv+' vœux importés'+(dup?' ('+dup+' déjà présents)':'')+(multi?' · '+multi+' site(s) à choisir':''));
 }
 
+/* ====================== ENTRETIEN : fiches FE remplies dans l'application ======================
+   Le jury choisit le candidat, remplit la fiche (identique au papier), joint les photos du CV / de la lettre, puis Valide.
+   À chaque validation : 1) copie complète gardée sur la tablette (base du navigateur), 2) PDF téléchargé, 3) fichier .json
+   téléchargé (fiche + photos, réimportable), 4) note et résumé sur le candidat (synchronisés comme le reste), 5) fiche et photos
+   envoyées dans le stockage Supabase (dossier privé « fiches »), tout de suite ou dès que la connexion revient. */
+const ENT_MODELES={fe:{fichier:'fiche-fe.html',nom:'Fiche FE (oral /16 + dossier /3)'},emploi:{fichier:'fiche-fe-emploi.html',nom:'Fiche FE situation d’emploi (/20)'}};
+const ENT_BUCKET='fiches';
+let ENT={q:'',site:localStorage.getItem('admissions-ent-site')||'',modele:localStorage.getItem('admissions-ent-modele')||'fe',lim:60,id:null,m:null};
+let EQ={busy:false,err:'',attente:0,local:0,timer:null};
+/* --- petite base locale (IndexedDB) : une fiche complète par candidat --- */
+const IDB={db:null,
+  ouvrir(){return this.db||(this.db=new Promise((ok,ko)=>{const r=indexedDB.open('admissions-fiches',1);r.onupgradeneeded=()=>r.result.createObjectStore('fiches',{keyPath:'candId'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))},
+  async op(mode,fn){const db=await this.ouvrir();return new Promise((ok,ko)=>{const t=db.transaction('fiches',mode),q=fn(t.objectStore('fiches'));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>ko(t.error)})},
+  get(id){return this.op('readonly',s=>s.get(id))},put(r){return this.op('readwrite',s=>s.put(r))},del(id){return this.op('readwrite',s=>s.delete(id))},all(){return this.op('readonly',s=>s.getAll())}};
+const entCle=(id,m)=>m+'_'+id;
+const entBrouillon=(id,m)=>{try{return!!localStorage.getItem('appli_'+entCle(id,m))}catch(e){return false}};
+const entFormsOf=c=>{const o=[];c.voeux.forEach(v=>{const f=norm(v.formation);const k=/service social/.test(f)?'ASS':/specialise/.test(f)?'ES':/jeunes enfants/.test(f)?'EJE':'';if(k&&!o.includes(k))o.push(k)});return o};
+const entNoteTxt=n=>n==null||n===''?'–':String(n).replace('.',',');
+const entFichierNom=(r,ext)=>{const p=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['’]/g,'').replace(/[^A-Za-z0-9-]+/g,'-').replace(/^-+|-+$/g,'');
+  const site={'Montrouge':'Mon','Neuilly-sur-Marne':'Neu','Meaux':'Mea'}[(r.donnees||{}).site]||'';return[((r.donnees||{}).formation||[]).join('-'),site,p(r.nom).toUpperCase(),p(r.prenom)].filter(Boolean).join('_')+'.'+ext};
+
+function vEnt(){
+  const S=DB.settings,q=norm(ENT.q);
+  const list=DB.cands.filter(c=>(!ENT.site||c.site===ENT.site)&&(!q||norm(c.nom+' '+c.prenom+' '+c.num).includes(q))).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));
+  const fait=list.filter(c=>c.entretien).length;
+  return`<div id="entQ">${entQueueHTML()}</div>
+  <div class="card"><div class="row"><label>Modèle de fiche<select onchange="ENT.modele=this.value;localStorage.setItem('admissions-ent-modele',this.value)">${Object.entries(ENT_MODELES).map(([k,m])=>`<option value="${k}" ${k===ENT.modele?'selected':''}>${esc(m.nom)}</option>`).join('')}</select></label>
+  <label>Site de l'entretien<select onchange="ENT.site=this.value;localStorage.setItem('admissions-ent-site',this.value);ENT.lim=60;render()"><option value="">Tous les sites</option>${S.sitesEntretien.map(x=>`<option ${x===ENT.site?'selected':''}>${esc(x)}</option>`).join('')}</select></label></div>
+  <input type="search" style="margin-top:8px" placeholder="Rechercher le candidat (nom, prénom, n°)" value="${esc(ENT.q)}" oninput="ENT.q=this.value;ENT.lim=60;entListe()"></div>
+  <div id="entL">${entListeHTML(list,fait)}</div>
+  <h2>Secours</h2><div class="card"><div class="mut">Si l'application ne fonctionne pas, le jury utilise la fiche autonome (elle marche sans connexion) puis clique sur « Sauver les réponses ». Vous importez ensuite ici les fichiers .json : la note et les photos arrivent sur le bon candidat.</div>
+  <div class="row" style="margin-top:10px"><a class="btn sec" href="fiche-fe.html" target="_blank" rel="noopener">Fiche FE autonome</a><a class="btn sec" href="fiche-fe-emploi.html" target="_blank" rel="noopener">Fiche situation d'emploi autonome</a></div>
+  <label>Importer des fiches (.json, plusieurs à la fois)<input type="file" accept=".json,application/json" multiple onchange="entImporter(this)"></label></div>`;
+}
+function entListe(){const el=document.getElementById('entL');if(!el)return;const S=DB.settings,q=norm(ENT.q);const list=DB.cands.filter(c=>(!ENT.site||c.site===ENT.site)&&(!q||norm(c.nom+' '+c.prenom+' '+c.num).includes(q))).sort((a,b)=>by(a.nom,b.nom)||by(a.prenom,b.prenom));el.innerHTML=entListeHTML(list,list.filter(c=>c.entretien).length)}
+function entListeHTML(list,fait){
+  if(!DB.cands.length)return`<div class="card mut">Aucun candidat sur cet appareil. ${SBS?'Patientez pendant la synchronisation.':'Connectez-vous (Réglages) pour récupérer la liste.'}</div>`;
+  return`<div class="mut" style="margin:0 4px 6px">${list.length} candidat${list.length>1?'s':''} · ${fait} fiche${fait>1?'s':''} validée${fait>1?'s':''}${list.length>ENT.lim?' · '+ENT.lim+' affichés':''}</div>`+list.slice(0,ENT.lim).map(c=>{const e=c.entretien,b=entBrouillon(c.id,'fe')||entBrouillon(c.id,'emploi'),n=e?num(e.note):null;
+    return`<div class="card cand" onclick="entOuvrir('${c.id}')"><div class="t">${esc(NOM(c))} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc(entFormsOf(c).join(' · ')||c.voeux.map(v=>formShort(v.formation)).join(' · '))}${c.site?' · '+esc(shortSite(c.site)):''}</div>
+    <div>${e?`<span class="badge ok">Fiche validée${n!==null?' · '+entNoteTxt(n)+'/20':''}</span>${n!==null&&n<=DB.settings.seuil?'<span class="badge bad">Commission</span>':''}${e.photos?`<span class="badge">${e.photos} photo${e.photos>1?'s':''}</span>`:''}`:''}${b?`<span class="badge warn">${e?'Modifications non validées':'Brouillon en cours'}</span>`:''}${!e&&!b?'<span class="badge">À faire</span>':''}</div></div>`}).join('')+(list.length>ENT.lim?`<button class="btn sec" style="width:100%" onclick="ENT.lim+=60;entListe()">Afficher plus</button>`:'');
+}
+function entQueueHTML(){
+  const st=!EQ.attente?'':(EQ.busy?'Envoi en cours…':!SBS?'Connectez-vous (Réglages) pour les envoyer.':!navigator.onLine?'Hors ligne : envoi automatique au retour de la connexion.':EQ.err?'Erreur : '+EQ.err:'');
+  return`<div class="${EQ.attente?'banner':'card'}"><b>${EQ.attente?EQ.attente+' fiche'+(EQ.attente>1?'s':'')+' en attente d\'envoi':'Toutes les fiches de cette tablette sont envoyées'}</b>${EQ.local?` <span class="mut">(${EQ.local} gardée${EQ.local>1?'s':''} sur cette tablette)</span>`:''}${st?`<div class="mut" style="margin-top:4px">${esc(st)}</div>`:''}
+  <div class="row" style="margin-top:8px">${EQ.attente?`<button class="btn sm" onclick="entEnvoyer(true)">Envoyer maintenant</button>`:''}${EQ.local?`<button class="btn sec sm" onclick="entToutTelecharger()">Télécharger toutes les fiches de la tablette (.json)</button><button class="btn sec sm" onclick="entPurger()">Effacer de la tablette les fiches déjà envoyées</button>`:''}</div></div>`;
+}
+async function entCompter(){try{const a=await IDB.all();EQ.local=a.length;EQ.attente=a.filter(r=>!r.envoye).length}catch(e){}const el=document.getElementById('entQ');if(el)el.innerHTML=entQueueHTML()}
+
+/* --- ouvrir la fiche d'un candidat (plein écran) --- */
+async function entOuvrir(id,modele){
+  const c=byId(id);if(!c)return;
+  let loc=null;try{loc=await IDB.get(id)}catch(e){}
+  const m=modele||(loc&&loc.modele)||(c.entretien&&c.entretien.modele)||(entBrouillon(id,'emploi')&&!entBrouillon(id,'fe')?'emploi':ENT.modele);
+  if(c.entretien&&c.entretien.modele&&c.entretien.modele!==m&&!confirm('Ce candidat a déjà une fiche validée avec l\'autre modèle. Ouvrir quand même ce modèle ?'))return;
+  ENT.id=id;ENT.m=m;
+  const ov=document.createElement('div');ov.id='entOv';ov.className='ent-ov';
+  ov.innerHTML=`<iframe id="entFr" title="Fiche d'entretien" src="${ENT_MODELES[m].fichier}?cle=${encodeURIComponent(entCle(id,m))}"></iframe>`;
+  document.body.appendChild(ov);document.body.classList.add('ent-on');
+  document.getElementById('entFr').onload=()=>entPreparer(c,m,loc).catch(e=>{console.error(e);toast('Préparation de la fiche : '+e.message,5000)});
+}
+async function entPreparer(c,m,loc){
+  const w=document.getElementById('entFr').contentWindow;if(!w||!w.lire)throw new Error('fiche non chargée');
+  if(w.photosPretes)await w.photosPretes;
+  if(entBrouillon(c.id,m))return; /* brouillon en cours : la fiche le reprend toute seule */
+  let r=loc&&loc.modele===m?loc:null;
+  if(!r&&c.entretien&&c.entretien.modele===m&&SBS){toast('Récupération de la fiche validée…');try{r=await entTelechargerServeur(c.id)}catch(e){toast('Fiche validée introuvable sur le serveur ('+e.message+'). Ouvrez le .json sauvegardé avec « Ouvrir ».',6000)}}
+  if(r){w.ecrire(Object.assign({},r.donnees,{photos:r.photos||[]}));return}
+  const d=w.lire(),siteC=shortSite(c.site);
+  d.nom=c.nom||'';d.prenom=c.prenom||'';
+  if(!d.site&&['Montrouge','Neuilly-sur-Marne','Meaux'].includes(siteC))d.site=siteC;
+  if(!(d.formation||[]).length)d.formation=entFormsOf(c);
+  if(!d.date)d.date=today();
+  if(!d.jury)d.jury=localStorage.getItem('admissions-jury')||'';
+  w.ecrire(d);w.sauver();
+}
+function entFermer(){const ov=document.getElementById('entOv');if(ov)ov.remove();document.body.classList.remove('ent-on');ENT.id=null;if(view==='ent')render()}
+
+/* --- valider : PDF + .json téléchargés, note sur le candidat, envoi --- */
+async function entValider(){
+  const fr=document.getElementById('entFr'),w=fr&&fr.contentWindow,c=byId(ENT.id);if(!w||!c)return;
+  const btn=w.document.getElementById('btnValider');if(btn&&btn.disabled)return;
+  const manque=w.manquants();if(manque.length){alert('Avant de valider, il manque :\n– '+manque.join('\n– '));return}
+  const d=w.lire(),t=w.totaux(),complet=t.oralComplet!==undefined?t.oralComplet:t.complet;
+  const note=d.note_finale!==undefined?d.note_finale:d.note_sur_20;
+  if(norm(d.nom)!==norm(c.nom)||norm(d.prenom)!==norm(c.prenom)){if(!confirm('Le nom sur la fiche ('+d.nom+' '+d.prenom+') est différent du candidat choisi ('+NOM(c)+' '+(c.prenom||'')+'). Valider quand même pour ce candidat ?'))return}
+  if(note==null&&!confirm('Aucun point n\'est saisi. Valider quand même ?'))return;
+  if(note!=null&&!complet&&!confirm('Certains points ne sont pas renseignés. Valider quand même ?'))return;
+  if(btn){btn.disabled=true;btn.textContent='Validation…'}
+  try{
+    const photos=w.photos();
+    const r=await entEnregistrer(c,ENT.m,d,photos);
+    const pdf=await w.enregistrerPdf(true),pdfOk=!!(pdf&&pdf.blob);
+    if(pdfOk)download(pdf.nom,'application/pdf',pdf.blob);
+    entTelecharger(r);
+    if(d.jury)localStorage.setItem('admissions-jury',d.jury);
+    w.effacerBrouillon();
+    entFermer();
+    toast('Fiche validée · '+(pdfOk?'PDF et sauvegarde téléchargés':'sauvegarde téléchargée (PDF non créé : utilisez Imprimer)')+(note!=null&&note<=DB.settings.seuil?' · passe en commission':''),5000);
+  }catch(e){console.error(e);alert('La fiche n\'a pas pu être validée : '+e.message+'\nLe brouillon reste sur la tablette.');if(btn){btn.disabled=false;btn.textContent='✓ Valider la fiche'}}
+}
+/* enregistre une fiche (validation ou import) : copie locale, résumé + note sur le candidat, file d'envoi */
+async function entEnregistrer(c,m,d,photos){
+  const dd=Object.assign({},d);delete dd.photos;
+  const note=dd.note_finale!==undefined?dd.note_finale:dd.note_sur_20;
+  const r={candId:c.id,num:c.num||'',nom:c.nom||'',prenom:c.prenom||'',modele:m,donnees:dd,photos:photos||[],valideLe:new Date().toISOString(),par:SBS?SBS.email:'',envoye:false};
+  await IDB.put(r);
+  c.entretien={modele:m,note:note==null?'':note,oral:dd.total_oral==null?'':dd.total_oral,dossier:dd.total_dossier==null?'':dd.total_dossier,jury:dd.jury||'',date:dd.date||'',photos:r.photos.length,valideLe:r.valideLe,par:r.par};
+  if(note!=null)c.note=note;
+  c.ficheRecue=true;
+  if(dd.site&&!c.site){const s=DB.settings.sitesEntretien.find(x=>norm(x).includes(norm(dd.site)));if(s)c.site=s}
+  save();entCompter();setTimeout(()=>entEnvoyer(),300);
+  return r;
+}
+function entTelecharger(r){const o=Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}});download(entFichierNom(r,'json'),'application/json',JSON.stringify(o,null,1))}
+async function entToutTelecharger(){const a=await IDB.all();download('fiches-entretien-tablette-'+today()+'.json','application/json',JSON.stringify(a.map(r=>Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}})),null,1));toast(a.length+' fiche(s) téléchargée(s)')}
+async function entPurger(){const a=(await IDB.all()).filter(r=>r.envoye);if(!a.length){toast('Aucune fiche envoyée à effacer');return}
+  if(!confirm('Effacer de cette tablette les '+a.length+' fiche(s) déjà envoyée(s) ? Elles restent sur le serveur et dans les fichiers téléchargés.'))return;
+  for(const r of a)await IDB.del(r.candId);entCompter();toast('Copies effacées de la tablette')}
+
+/* --- envoi vers le stockage Supabase (dossier privé « fiches ») --- */
+const dataBlob=u=>{const[h,b]=u.split(','),bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/data:([^;]+)/)||[])[1]||'image/jpeg'})};
+async function sbStockage(path,opt,retry){
+  const tok=await sbToken();
+  const r=await fetch(SB_URL+'/storage/v1/object/'+path,Object.assign({},opt,{headers:Object.assign({apikey:SB_KEY,Authorization:'Bearer '+tok},(opt||{}).headers||{})}));
+  if(r.status===401&&retry!==false){await sbRefresh();return sbStockage(path,opt,false)}
+  if(!r.ok){const t=(await r.text()).slice(0,160);throw new Error(/bucket not found/i.test(t)?'dossier « fiches » absent : exécutez le script SQL du stockage':'serveur '+r.status+' '+t)}
+  return r;
+}
+const sbDepot=(path,blob)=>sbStockage(ENT_BUCKET+'/'+path,{method:'POST',headers:{'Content-Type':blob.type,'x-upsert':'true','cache-control':'no-cache'},body:blob});
+async function entEnvoyer(manuel){
+  if(EQ.busy||!SBS)return entCompter();
+  if(!navigator.onLine){if(manuel)toast('Hors ligne : envoi au retour de la connexion');return entCompter()}
+  EQ.busy=true;entCompter();
+  try{
+    const a=(await IDB.all()).filter(r=>!r.envoye);
+    for(const r of a){
+      for(let i=0;i<r.photos.length;i++)await sbDepot(r.candId+'/photo-'+(i+1)+'.jpg',dataBlob(r.photos[i].src));
+      const meta={candId:r.candId,num:r.num,nom:r.nom,prenom:r.prenom,modele:r.modele,valideLe:r.valideLe,par:r.par,photos:r.photos.map((p,i)=>({fichier:'photo-'+(i+1)+'.jpg',w:p.w,h:p.h})),donnees:r.donnees};
+      await sbDepot(r.candId+'/fiche.json',new Blob([JSON.stringify(meta)],{type:'application/json'}));
+      const cur=await IDB.get(r.candId);if(cur&&cur.valideLe===r.valideLe){cur.envoye=true;cur.envoyeLe=new Date().toISOString();await IDB.put(cur)}
+    }
+    EQ.err='';if(manuel&&a.length)toast(a.length+' fiche(s) envoyée(s)');
+  }catch(e){console.warn(e);EQ.err=e.message||String(e);clearTimeout(EQ.timer);EQ.timer=setTimeout(()=>entEnvoyer(),120000);if(manuel)toast('Envoi impossible : '+EQ.err,6000)}
+  finally{EQ.busy=false;entCompter()}
+}
+async function entTelechargerServeur(id){
+  const meta=await(await sbStockage('authenticated/'+ENT_BUCKET+'/'+id+'/fiche.json',{cache:'no-store'})).json();
+  const photos=[];
+  for(const p of meta.photos||[]){const b=await(await sbStockage('authenticated/'+ENT_BUCKET+'/'+id+'/'+p.fichier,{cache:'no-store'})).blob();
+    photos.push({src:await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(b)}),w:p.w,h:p.h})}
+  return{candId:id,modele:meta.modele,donnees:meta.donnees,photos};
+}
+
+/* --- import des fiches .json (fiche autonome ou sauvegarde de l'application) --- */
+function entImporter(inp){
+  const files=[...inp.files];inp.value='';if(!files.length)return;
+  Promise.all(files.map(f=>f.text().then(t=>{try{const o=JSON.parse(t);return(Array.isArray(o)?o:[o]).map(x=>({f:f.name,o:x}))}catch(e){return[{f:f.name,err:'fichier illisible'}]}}))).then(async res=>{
+    const items=res.flat(),ok=[],ko=[];
+    for(const it of items){
+      const o=it.o;if(it.err||!o||typeof o!=='object'||!('nom' in o)||!o.modele){ko.push(it.f+' : '+(it.err||'ce n\'est pas une fiche'));continue}
+      const ap=o.appli||{};let c=ap.candId&&byId(ap.candId);
+      if(!c&&ap.num)c=DB.cands.find(x=>x.num===ap.num);
+      if(!c){const k=norm(o.nom)+'|'+norm(o.prenom),m=DB.cands.filter(x=>norm(x.nom)+'|'+norm(x.prenom)===k);if(m.length===1)c=m[0];else{ko.push(it.f+' : '+(m.length?'plusieurs candidats « '+o.nom+' '+o.prenom+' »':'candidat « '+o.nom+' '+o.prenom+' » introuvable'));continue}}
+      ok.push({c,o,m:ap.modele||(/emploi/i.test(o.modele)?'emploi':'fe')});
+    }
+    const deja=ok.filter(x=>x.c.entretien).length;
+    if(ok.length&&(!deja||confirm(deja+' candidat(s) ont déjà une fiche validée : la remplacer par celle du fichier ?'))){
+      for(const x of ok){const d=Object.assign({},x.o);const ph=Array.isArray(d.photos)?d.photos:[];delete d.photos;delete d.appli;await entEnregistrer(x.c,x.m,d,ph)}
+    }else if(ok.length)ok.length=0;
+    render();
+    alert(ok.length+' fiche(s) importée(s).'+(ko.length?'\n\nNon importées :\n– '+ko.join('\n– '):''));
+  });
+}
+window.addEventListener('online',()=>entEnvoyer());
+setInterval(()=>{if(EQ.attente&&!EQ.busy)entEnvoyer()},300000);
+
+/* --- rappel de sauvegarde sur l'ordinateur --- */
+const BK='admissions-derniere-sauvegarde';
+function bkRappel(){const t=+localStorage.getItem(BK)||0,j=Math.floor((Date.now()-t)/864e5);if(!DB.cands.length||j<1)return'';
+  return`<div class="banner"><b>${t?'Dernière sauvegarde complète il y a '+j+' jour'+(j>1?'s':''):'Aucune sauvegarde complète téléchargée sur cet appareil'}.</b> Téléchargez-en une et rangez-la sur l'ordinateur.<div style="margin-top:8px"><button class="btn sm" onclick="backup()">Télécharger la sauvegarde (JSON)</button></div></div>`}
+
 /* ====================== DÉMARRAGE ====================== */
 render();
 if(SBS)sbSync(true);else loginModal();
+entCompter().then(()=>{if(EQ.attente)entEnvoyer()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script>
