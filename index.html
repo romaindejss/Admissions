@@ -1127,7 +1127,7 @@ function sbLogout(){
 function sbCard(){
   if(!SBS)return`<h2>Synchronisation</h2><div class="card"><div class="mut">Non connecté : les données restent uniquement sur cet appareil.</div><button class="btn" style="margin-top:10px" onclick="loginModal()">Se connecter au serveur</button></div>`;
   const msg={ok:'À jour'+(SY.last?' · '+new Date(SY.last).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''),sync:'Synchronisation en cours…',dirty:'Modifications en attente d\'envoi',err:'Erreur : '+esc(SY.err),'off-line':'Hors ligne : les modifications seront envoyées au retour du réseau',idle:'Connecté'}[SY.state]||'';
-  return`<h2>Synchronisation</h2><div class="card"><div>Connecté : <b>${esc(SBS.email)}</b></div><div class="mut" style="margin:4px 0 10px">${msg}</div><div class="row"><button class="btn" onclick="sbSync('full')">Synchroniser maintenant</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`;
+  return`<h2>Synchronisation</h2><div class="card"><div>Connecté : <b>${esc(SBS.email)}</b> · compte ${SBS.role==='jury'?'jury':SBS.role==='admin'?'complet':'(vérification…)'}</div><div class="mut" style="margin:4px 0 10px">${msg}</div><div class="row"><button class="btn" onclick="sbSync('full')">Synchroniser maintenant</button><button class="btn sec" onclick="sbLogout()">Se déconnecter</button></div></div>`;
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&SBS&&Date.now()-SY.last>30000)sbSync(true)});
 window.addEventListener('online',()=>{if(SBS)sbSync(true)});
@@ -1370,11 +1370,12 @@ function bkRappel(){const t=+localStorage.getItem(BK)||0,j=Math.floor((Date.now(
 const JURY=()=>!!(SBS&&SBS.role==='jury');
 async function sbRole(){
   try{const r=await sbFetch('/rest/v1/rpc/mon_role',{method:'POST',body:'{}'});const v=await r.json();SBS.role=v==='jury'?'jury':'admin'}
-  catch(e){if(/serveur 404|PGRST202/.test(e.message))SBS.role='admin';else throw e}
+  catch(e){if(/serveur 404|PGRST202/.test(e.message))SBS.role='admin';else if(!SBS.role)throw e;else return}
   localStorage.setItem(SBK,JSON.stringify(SBS));
 }
 async function juryPull(){
-  const rows=await(await sbFetch('/rest/v1/rpc/jury_candidats',{method:'POST',body:'{}'})).json();
+  /* le serveur renvoie 1000 lignes au maximum par demande : on lit par pages jusqu'au bout */
+  const rows=[];for(let o=0;;o+=1000){const a=await(await sbFetch('/rest/v1/rpc/jury_candidats?order=id&limit=1000&offset='+o,{method:'POST',body:'{}'})).json();rows.push(...a);if(a.length<1000)break}
   const cands=rows.map(r=>Object.assign({voeux:[]},r.data,{id:r.id}));
   try{(await IDB.all()).filter(x=>!x.envoye).forEach(x=>{const c=cands.find(y=>y.id===x.candId);if(c){c.entretien=x.resume;if(x.note!=null)c.note=x.note}})}catch(e){}
   DB.cands=cands;SS={init:false,map:{},sh:''};persistSS();
