@@ -1276,7 +1276,7 @@ async function entOuvrir(id,modele){
   if(c.entretien&&c.entretien.modele&&c.entretien.modele!==m&&!confirm('Ce candidat a déjà une fiche validée avec l\'autre modèle. Ouvrir quand même ce modèle ?'))return;
   ENT.id=id;ENT.m=m;
   const ov=document.createElement('div');ov.id='entOv';ov.className='ent-ov';
-  ov.innerHTML=`<iframe id="entFr" title="Fiche d'entretien" src="${ENT_MODELES[m].fichier}?cle=${encodeURIComponent(entCle(id,m))}"></iframe>`;
+  ov.innerHTML=`<iframe id="entFr" allow="microphone" title="Fiche d'entretien" src="${ENT_MODELES[m].fichier}?cle=${encodeURIComponent(entCle(id,m))}"></iframe>`;
   document.body.appendChild(ov);document.body.classList.add('ent-on');
   document.getElementById('entFr').onload=()=>entPreparer(c,m,loc).catch(e=>{console.error(e);toast('Préparation de la fiche : '+e.message,5000)});
 }
