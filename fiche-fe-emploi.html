@@ -1037,6 +1037,12 @@ if(APPLI&&window.parent!==window){
 .micro.actif{background:#c62828;border-color:#c62828;color:#fff;animation:microPulse 1.2s infinite}
 @keyframes microPulse{0%{box-shadow:0 0 0 0 rgba(198,40,40,.5)}70%{box-shadow:0 0 0 8px rgba(198,40,40,0)}100%{box-shadow:0 0 0 0 rgba(198,40,40,0)}}
 @media print{.micro{display:none!important}}
+/* grand bouton fixe pour arrêter la dictée (toujours visible, même quand la case s'agrandit ou que le clavier est ouvert) */
+.stop-dictee{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;background:#c62828;color:#fff;border:0;border-radius:999px;padding:13px 22px;font:600 16px Arial,Helvetica,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
+.stop-dictee[hidden]{display:none}
+.stop-dictee .carre{width:12px;height:12px;background:#fff;border-radius:2px;animation:microPulse 1.2s infinite}
+@media print{.stop-dictee{display:none!important}}
+@media screen and (max-width:700px){.micro{width:38px;height:38px;right:4px;bottom:4px}.micro svg{width:19px;height:19px}textarea.zone.dicte{padding-right:46px!important}}
 </style>
 <script>
 (function(){
@@ -1058,7 +1064,8 @@ if(APPLI&&window.parent!==window){
   }
   function lancer(){
     const rec=new SR();rec.lang='fr-FR';rec.continuous=true;rec.interimResults=true;en.rec=rec;
-    rec.onresult=e=>{let prov='';
+    rec.onresult=e=>{if(!en||en.rec!==rec)return; /* mots arrivés après l'arrêt : ignorés */
+      let prov='';
       for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)en.dit+=' '+r[0].transcript;else prov+=r[0].transcript}
       ecrireTexte(prov)};
     rec.onerror=e=>{
@@ -1069,11 +1076,17 @@ if(APPLI&&window.parent!==window){
       if(en&&en.rec===rec&&!en.stop){en.avant=en.t.value.slice(0,en.t.selectionStart);en.apres=en.t.value.slice(en.t.selectionStart);en.dit='';try{lancer()}catch(x){arreter()}}};
     rec.start();
   }
-  function arreter(){if(!en)return;const x=en;en=null;x.stop=true;x.b.classList.remove('actif');x.b.title=x.b.dataset.titre;x.b.setAttribute('aria-pressed','false');try{x.rec&&x.rec.stop()}catch(e){}}
+  /* bouton « Arrêter la dictée » */
+  const barre=document.createElement('button');barre.type='button';barre.className='stop-dictee ecran';barre.hidden=true;
+  barre.innerHTML='<span class="carre"></span>Arrêter la dictée';
+  barre.addEventListener('pointerdown',e=>e.preventDefault());barre.onclick=()=>arreter();document.body.appendChild(barre);
+  /* toucher une autre case arrête aussi la dictée */
+  document.addEventListener('focusin',e=>{if(en&&e.target!==en.t)arreter()});
+  function arreter(){barre.hidden=true;if(!en)return;const x=en;en=null;x.stop=true;x.b.classList.remove('actif');x.b.title=x.b.dataset.titre;x.b.setAttribute('aria-pressed','false');try{x.rec&&x.rec.stop()}catch(e){}}
   function demarrer(t,b){
     t.focus();const pos=t.selectionStart??t.value.length;
     en={t,b,avant:t.value.slice(0,pos),apres:t.value.slice(pos),dit:'',stop:false};
-    b.classList.add('actif');b.title='Arrêter la dictée';b.setAttribute('aria-pressed','true');
+    b.classList.add('actif');barre.hidden=false;b.title='Arrêter la dictée';b.setAttribute('aria-pressed','true');
     try{lancer()}catch(e){arreter();alert('Impossible de lancer la dictée : '+e.message)}
   }
   document.querySelectorAll('textarea.zone').forEach(t=>{
