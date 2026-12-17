@@ -1089,7 +1089,7 @@ async function sbSync(manual){
     SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
     saveLocal();
   }catch(e){console.error(e);SY.err=e.message||String(e);SY.state=navigator.onLine?'err':'off-line';clearTimeout(SY.timer);SY.timer=setTimeout(()=>sbSync(false),30000)}
-  finally{SY.busy=false;persistSS();cloudStatus();brouillonPublier().then(()=>brouillonsVerifier()).catch(()=>{});if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
+  finally{SY.busy=false;persistSS();cloudStatus();brouillonsSync().catch(()=>{});if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
 }
 
 /* ====================== JOURNAL DES MODIFICATIONS ====================== */
@@ -1281,7 +1281,7 @@ async function entCompter(){try{const a=await IDB.all();EQ.local=a.length;EQ.att
 /* --- ouvrir la fiche d'un candidat (plein écran) --- */
 async function entOuvrir(id,modele){
   const c=byId(id);if(!c)return;
-  if(SBS&&navigator.onLine&&(entBrouillon(id,'fe')||entBrouillon(id,'emploi'))){const ctl={annule:false};await Promise.race([brouillonsVerifier([id],ctl).catch(()=>{}),new Promise(r=>setTimeout(()=>{ctl.annule=true;r()},4000))])}
+  await brouillonsAvantOuverture(id);
   let loc=null;try{loc=await IDB.get(id)}catch(e){}
   const m=modele||(loc&&loc.modele)||(c.entretien&&c.entretien.modele)||(entBrouillon(id,'emploi')&&!entBrouillon(id,'fe')?'emploi':ENT.modele);
   if(c.entretien&&c.entretien.modele&&c.entretien.modele!==m&&!confirm('Ce candidat a déjà une fiche validée avec l\'autre modèle. Ouvrir quand même ce modèle ?'))return;
@@ -1306,7 +1306,7 @@ async function entPreparer(c,m,loc){
   if(!d.jury)d.jury=localStorage.getItem('admissions-jury')||'';
   w.ecrire(d);w.sauver();
 }
-function entFermer(){const ov=document.getElementById('entOv');if(ov)ov.remove();document.body.classList.remove('ent-on');ENT.id=null;if(view==='ent')render()}
+function entFermer(sansSauver){if(!sansSauver){try{const w=document.getElementById('entFr').contentWindow;if(w&&w.sauver)w.sauver()}catch(e){}}setTimeout(()=>brPousser(),300);const ov=document.getElementById('entOv');if(ov)ov.remove();document.body.classList.remove('ent-on');ENT.id=null;if(view==='ent')render()}
 
 /* --- valider : PDF + .json téléchargés, note sur le candidat, envoi --- */
 async function entValider(){
@@ -1326,8 +1326,8 @@ async function entValider(){
     /* téléphone / tablette : pas de téléchargement automatique (Safari ouvrirait son aperçu, qui ajoute un lien « blob:… » au mail) ; la fenêtre de fin propose « Envoyer le PDF… » */
     if(pdfOk&&!partageMobile(pdf))download(pdf.nom,'application/pdf',pdf.blob);
     if(d.jury)localStorage.setItem('admissions-jury',d.jury);
-    w.effacerBrouillon();
-    entFermer();
+    w.effacerBrouillon();const mValide=ENT.m;
+    entFermer(true);brMarquerSupprime(entCle(c.id,mValide));
     entFin(pdfOk?pdf:null,note!=null&&note<=DB.settings.seuil);
   }catch(e){console.error(e);alert('La fiche n\'a pas pu être validée : '+e.message+'\nLe brouillon reste sur la tablette.');if(btn){btn.disabled=false;btn.textContent='✓ Valider la fiche'}}
 }
@@ -1446,47 +1446,101 @@ async function juryPull(){
 }
 
 /* --- suppression d'une fiche (comptes complets seulement ; le serveur refuse aux comptes jury) --- */
-/* ====== BROUILLONS : suppression sur tous les appareils ======
-   Un brouillon reste sur l'appareil où il est saisi. Quand on le supprime, un petit fichier « brouillon-efface.json »
-   (heure de la suppression) est déposé dans le dossier du candidat du stockage « fiches ». Chaque appareil connecté lit
-   ce fichier (à la synchronisation, chaque minute sur l'onglet Entretiens, et avant d'ouvrir la fiche) et efface son
-   propre brouillon s'il est plus ancien. Un brouillon modifié après la suppression est gardé. */
-const BE_ATTENTE='admissions-brouillons-a-effacer';
-let BE_VU=0;
-function brouillonEffacerLocal(id,m){const k='appli_'+entCle(id,m);try{localStorage.removeItem(k)}catch(e){}
-  return new Promise(ok=>{try{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>ok();
-    r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('p','readwrite');t.objectStore('p').delete(k);t.oncomplete=t.onerror=()=>{db.close();ok()}}catch(e){db.close();ok()}}}catch(e){ok()}})}
-async function brouillonMarque(id){ /* {le:'heure ISO'} ou null s'il n'y a jamais eu de suppression */
-  try{return await(await sbStockage('authenticated/'+ENT_BUCKET+'/'+id+'/brouillon-efface.json',{cache:'no-store'})).json()}
-  catch(e){if(/serveur 40[04]|not.?found/i.test(e.message))return null;throw e}}
-async function brouillonPublier(){ /* envoie les suppressions faites hors ligne ou pas encore envoyées */
-  let l;try{l=JSON.parse(localStorage.getItem(BE_ATTENTE)||'[]')}catch(e){l=[]}
-  if(!l.length)return true;if(!SBS||!navigator.onLine)return false;
-  const reste=[];let err='';
-  for(const x of l){try{await sbDepot(x.id+'/brouillon-efface.json',new Blob([JSON.stringify({le:x.le,par:SBS.email||''})],{type:'application/json'}))}catch(e){err=e.message;reste.push(x)}}
-  localStorage.setItem(BE_ATTENTE,JSON.stringify(reste));if(err)console.warn('brouillons :',err);return!reste.length}
-async function brouillonsVerifier(ids,ctl){ /* efface sur cet appareil les brouillons supprimés depuis un autre appareil */
-  if(!SBS||!navigator.onLine)return 0;
-  if(!ids){if(Date.now()-BE_VU<55000)return 0;BE_VU=Date.now()}
-  const loc={};Object.keys(localStorage).forEach(k=>{const r=/^appli_(fe|emploi)_(.+)$/.exec(k);if(r&&(!ids||ids.includes(r[2])))(loc[r[2]]=loc[r[2]]||[]).push(r[1])});
-  let n=0;
-  for(const id of Object.keys(loc)){let mk;try{mk=await brouillonMarque(id)}catch(e){continue}
-    if(!mk||!mk.le||(ctl&&ctl.annule))continue;
-    for(const m of loc[id]){let le='';try{le=JSON.parse(localStorage.getItem('appli_'+entCle(id,m))).enregistre||''}catch(e){}
-      if(!le||le<=mk.le){await brouillonEffacerLocal(id,m);n++}}}
-  if(n&&view==='ent'&&!document.getElementById('entOv'))render();
-  return n}
-setInterval(()=>{if(view==='ent'&&!document.getElementById('entOv'))brouillonPublier().then(()=>brouillonsVerifier())},60000);
-window.addEventListener('online',()=>brouillonPublier());
+/* ====== BROUILLONS PARTAGÉS ENTRE APPAREILS ======
+   Chaque brouillon (fiche commencée, non validée) est envoyé dans le stockage « fiches », dossier « brouillons » :
+   « fe_<id>.json » (texte, notes, signatures) et « fe_<id>.photos.json » (photos jointes, envoyées seulement si elles changent).
+   Les autres appareils connectés les récupèrent (toutes les 30 s sur l'onglet Entretiens, à la synchronisation, et juste
+   avant d'ouvrir la fiche). En cas de conflit, la version modifiée le plus récemment gagne. Une suppression ou une
+   validation dépose une « pierre tombale » ({supprime:true}) qui efface le brouillon partout. */
+const BR_DIR='brouillons',BR_SALES='admissions-br-sales',BR_VUS='admissions-br-vus';
+let BR={timer:null,busy:false,push:false,vu:0,err:''};
+const brGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const brSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const brLocal=cle=>{try{return JSON.parse(localStorage.getItem('appli_'+cle))}catch(e){return null}};
+const brJson=o=>new Blob([JSON.stringify(o)],{type:'application/json'});
+const brSig=ph=>(ph||[]).length+':'+(ph||[]).map(p=>(p.src||'').length).join(',');
+const brLire=async chemin=>(await sbStockage('authenticated/'+ENT_BUCKET+'/'+BR_DIR+'/'+chemin,{cache:'no-store'})).json();
+/* photos du brouillon dans la base du navigateur : val absent = lire, [] ou null = effacer, tableau = écrire */
+function brPhotos(cle,val){const lire=val===undefined;
+  return new Promise(ok=>{const fin=x=>ok(lire?(x||[]):undefined);try{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>fin();
+    r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('p',lire?'readonly':'readwrite'),st=t.objectStore('p'),k='appli_'+cle;let q=null;
+      if(lire)q=st.get(k);else if(val&&val.length)st.put(val,k);else st.delete(k);
+      t.oncomplete=()=>{db.close();fin(q&&q.result)};t.onerror=()=>{db.close();fin()}}catch(e){db.close();fin()}}}catch(e){fin()}})}
+/* appelé par la fiche à chaque enregistrement du brouillon : envoi 4 s après la dernière saisie */
+function brouillonChange(cle){const s=brGet(BR_SALES,{});if(!brLocal(cle)&&s[cle]&&s[cle].supprime)return;s[cle]=1;brSet(BR_SALES,s);clearTimeout(BR.timer);BR.timer=setTimeout(()=>brPousser(),4000)}
+function brMarquerSupprime(cle){const s=brGet(BR_SALES,{});s[cle]={supprime:true,le:new Date().toISOString()};brSet(BR_SALES,s);return brPousser()}
+async function brPousser(){
+  clearTimeout(BR.timer);if(!SBS||!navigator.onLine||BR.push)return;BR.push=true;
+  try{const s=brGet(BR_SALES,{});
+    for(const cle of Object.keys(s)){const v=s[cle];
+      try{
+        if(v&&v.supprime)await sbDepot(BR_DIR+'/'+cle+'.json',brJson({supprime:true,le:v.le,par:SBS.email||''}));
+        else{const d=brLocal(cle);
+          if(d){const ph=await brPhotos(cle),sig=brSig(ph),vus=brGet(BR_VUS,{});
+            if(ph.length&&vus[cle+'#p']!==sig){await sbDepot(BR_DIR+'/'+cle+'.photos.json',brJson(ph))}
+            await sbDepot(BR_DIR+'/'+cle+'.json',brJson({le:d.enregistre||new Date().toISOString(),par:SBS.email||'',donnees:d,photosSig:sig}));
+            const v2=brGet(BR_VUS,{});v2[cle+'#p']=sig;v2[cle]='envoyé';brSet(BR_VUS,v2)}}
+        const s2=brGet(BR_SALES,{});if(JSON.stringify(s2[cle])===JSON.stringify(v)){delete s2[cle];brSet(BR_SALES,s2)}
+        BR.err='';
+      }catch(e){BR.err=e.message;console.warn('brouillon '+cle+' :',e.message)}}
+  }finally{BR.push=false}
+}
+/* applique un brouillon venu du serveur s'il est plus récent que celui de l'appareil */
+async function brAppliquer(cle,doc){
+  if(!doc||brGet(BR_SALES,{})[cle])return false; /* modification locale pas encore envoyée : elle gagne */
+  const loc=brLocal(cle),leLoc=(loc&&loc.enregistre)||'';
+  if(loc&&leLoc>(doc.le||'')){const s=brGet(BR_SALES,{});s[cle]=1;brSet(BR_SALES,s);return false} /* l'appareil a plus récent : on le renverra */
+  if(doc.supprime){if(loc&&leLoc<=doc.le){localStorage.removeItem('appli_'+cle);await brPhotos(cle,null);return true}return false}
+  if(!doc.donnees||(loc&&leLoc>=(doc.le||'')))return false;
+  if(doc.photosSig!==brSig(await brPhotos(cle))){
+    const ph=doc.photosSig&&!/^0:/.test(doc.photosSig)?await brLire(cle+'.photos.json'):[];
+    await brPhotos(cle,ph)}
+  localStorage.setItem('appli_'+cle,JSON.stringify(doc.donnees));
+  const v=brGet(BR_VUS,{});v[cle+'#p']=doc.photosSig;brSet(BR_VUS,v);
+  return true}
+async function brListe(){const out=[];
+  for(let o=0;;o+=1000){const a=await(await sbStockage('list/'+ENT_BUCKET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefix:BR_DIR,limit:1000,offset:o,sortBy:{column:'name',order:'asc'}})})).json();
+    out.push(...a);if(a.length<1000)break}
+  return out}
+const brFicheOuverte=()=>document.getElementById('entOv')&&ENT.id?entCle(ENT.id,ENT.m):'';
+async function brouillonsSync(force){
+  if(!SBS||!navigator.onLine||BR.busy)return;if(!force&&Date.now()-BR.vu<25000)return;
+  BR.busy=true;BR.vu=Date.now();let n=0;
+  try{
+    await brPousser();
+    const liste=await brListe(),sur=new Set();
+    for(const f of liste){const r=/^((?:fe|emploi)_.+?)\.json$/.exec(f.name||'');if(!r||/\.photos\.json$/.test(f.name))continue;
+      const cle=r[1];sur.add(cle);const vus=brGet(BR_VUS,{}),ver=f.updated_at||f.created_at||'';
+      if(vus[cle]===ver||cle===brFicheOuverte())continue;
+      try{if(await brAppliquer(cle,await brLire(cle+'.json')))n++;const v=brGet(BR_VUS,{});v[cle]=ver;brSet(BR_VUS,v)}catch(e){console.warn(e)}}
+    /* brouillons de l'appareil encore jamais envoyés (commencés avant cette version, ou hors ligne) */
+    const s=brGet(BR_SALES,{});let aj=false;
+    Object.keys(localStorage).forEach(k=>{const r=/^appli_((?:fe|emploi)_.+)$/.exec(k);if(r&&!sur.has(r[1])&&!s[r[1]]){s[r[1]]=1;aj=true}});
+    if(aj)brSet(BR_SALES,s);
+    await brPousser();
+    BR.err='';
+  }catch(e){BR.err=e.message;console.warn('brouillons :',e.message)}
+  finally{BR.busy=false;if(n&&view==='ent'&&!document.getElementById('entOv'))render()}
+}
+/* juste avant d'ouvrir une fiche : récupère la dernière version de ce candidat (4 s maximum) */
+async function brouillonsAvantOuverture(id){
+  if(!SBS||!navigator.onLine)return;const ctl={fini:false};
+  const travail=(async()=>{await brPousser();for(const m of Object.keys(ENT_MODELES)){const cle=entCle(id,m);let doc=null;try{doc=await brLire(cle+'.json')}catch(e){continue}if(ctl.fini)return;try{await brAppliquer(cle,doc)}catch(e){}}})();
+  await Promise.race([travail.catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);ctl.fini=true}
+setInterval(()=>{if(view==='ent'&&!document.getElementById('entOv'))brouillonsSync()},30000);
+window.addEventListener('online',()=>brouillonsSync(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)brPousser()});
 async function entSupprimerBrouillon(id){
   const c=byId(id);if(!c)return;
   if(!confirm('Supprimer le brouillon de '+NOM(c)+' '+(c.prenom||'')+(SBS?' sur tous les appareils':' sur cet appareil')+' ?\n\nTout ce qui a été saisi et non validé (texte, notes, signatures, photos jointes) sera effacé. '+(c.entretien?'La fiche déjà validée est conservée.':'Cette action est définitive.')))return;
-  for(const m of Object.keys(ENT_MODELES))await brouillonEffacerLocal(id,m);
+  const cles=Object.keys(ENT_MODELES).map(m=>entCle(id,m));
+  for(const cle of cles){try{localStorage.removeItem('appli_'+cle)}catch(e){}await brPhotos(cle,null)}
   render();
   if(!SBS){toast('Brouillon supprimé de cet appareil');return}
-  let l;try{l=JSON.parse(localStorage.getItem(BE_ATTENTE)||'[]')}catch(e){l=[]}
-  l=l.filter(x=>x.id!==id);l.push({id,le:new Date().toISOString()});localStorage.setItem(BE_ATTENTE,JSON.stringify(l));
-  toast(await brouillonPublier()?'Brouillon supprimé sur tous les appareils':'Brouillon supprimé ici. Les autres appareils seront prévenus dès le retour de la connexion.',5000);
+  const s=brGet(BR_SALES,{}),le=new Date().toISOString();cles.forEach(cle=>s[cle]={supprime:true,le});brSet(BR_SALES,s);
+  await brPousser();
+  const reste=brGet(BR_SALES,{});
+  toast(cles.some(cle=>reste[cle])?'Brouillon supprimé ici. Les autres appareils seront prévenus dès le retour de la connexion.':'Brouillon supprimé sur tous les appareils',5000);
 }
 async function entSupprimer(id){
   const c=byId(id);if(!c||JURY())return;

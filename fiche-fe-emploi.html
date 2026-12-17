@@ -894,7 +894,7 @@ function ecrire(d){
 let minuterie;
 function sauver(){
   totaux();
-  try{localStorage.setItem(CLE,JSON.stringify(lire()));etat('Brouillon enregistré sur cet appareil à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}
+  try{localStorage.setItem(CLE,JSON.stringify(lire()));try{if(APPLI&&window.parent!==window&&parent.brouillonChange)parent.brouillonChange(APPLI)}catch(e){}etat('Brouillon enregistré sur cet appareil à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}
   catch(e){etat('Brouillon non enregistré (stockage indisponible)')}
 }
 function etat(t){document.getElementById('etat').textContent=t}
@@ -993,7 +993,7 @@ function photos(){return[...document.querySelectorAll('.annexe')].map(a=>({src:a
 /* les photos sont gardées sur cet appareil avec le brouillon (base du navigateur, plus grande que le brouillon texte) */
 const PH={db:null,
   ouvrir(){return this.db||(this.db=new Promise((ok,ko)=>{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}))},
-  async ecrire(v){try{const db=await this.ouvrir();const t=db.transaction('p','readwrite');v&&v.length?t.objectStore('p').put(v,CLE):t.objectStore('p').delete(CLE)}catch(e){}},
+  async ecrire(v){try{const db=await this.ouvrir();const t=db.transaction('p','readwrite');v&&v.length?t.objectStore('p').put(v,CLE):t.objectStore('p').delete(CLE);t.oncomplete=()=>{try{if(APPLI&&window.parent!==window&&parent.brouillonChange)parent.brouillonChange(APPLI)}catch(e){}}}catch(e){}},
   async lire(){try{const db=await this.ouvrir();return await new Promise(ok=>{const q=db.transaction('p').objectStore('p').get(CLE);q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])})}catch(e){return[]}}};
 let PH_PRET=false;
 function majAnnexes(){const n=document.querySelectorAll('.annexe').length;etat(n?n+' page(s) jointe(s), gardée(s) sur cet appareil':'Aucune page jointe');if(PH_PRET)PH.ecrire(photos())}
