@@ -1269,7 +1269,7 @@ function entListeHTML(list,fait){
   if(!DB.cands.length)return`<div class="card mut">Aucun candidat sur cet appareil. ${SBS?'Patientez pendant la synchronisation.':'Connectez-vous (Réglages) pour récupérer la liste.'}</div>`;
   return`<div class="mut" style="margin:0 4px 6px">${list.length} candidat${list.length>1?'s':''} · ${fait} fiche${fait>1?'s':''} validée${fait>1?'s':''}${list.length>ENT.lim?' · '+ENT.lim+' affichés':''}</div>`+list.slice(0,ENT.lim).map(c=>{const e=c.entretien,b=entBrouillon(c.id,'fe')||entBrouillon(c.id,'emploi'),n=e?num(e.note):null;
     return`<div class="card cand" onclick="entOuvrir('${c.id}')"><div class="t">${esc(NOM(c))} ${esc(c.prenom)} <span class="mut">${esc(c.num)}</span></div><div class="s">${esc(entFormsOf(c).join(' · ')||c.voeux.map(v=>formShort(v.formation)).join(' · '))}${c.site?' · '+esc(shortSite(c.site)):''}</div>
-    <div>${e?`<span class="badge ok">Fiche validée${n!==null?' · '+entNoteTxt(n)+'/20':''}</span>${n!==null&&n<=DB.settings.seuil?'<span class="badge bad">Commission</span>':''}${e.photos?`<span class="badge">${e.photos} photo${e.photos>1?'s':''}</span>`:''}`:''}${b?`<span class="badge warn">${e?'Modifications non validées':'Brouillon en cours'}</span>`:''}${!e&&!b?'<span class="badge">À faire</span>':''}${e&&!JURY()?`<button class="btn bad sm" style="float:right;margin-top:2px" onclick="event.stopPropagation();entSupprimer('${c.id}')">Supprimer la fiche</button>`:''}</div></div>`}).join('')+(list.length>ENT.lim?`<button class="btn sec" style="width:100%" onclick="ENT.lim+=60;entListe()">Afficher plus</button>`:'');
+    <div>${e?`<span class="badge ok">Fiche validée${n!==null?' · '+entNoteTxt(n)+'/20':''}</span>${n!==null&&n<=DB.settings.seuil?'<span class="badge bad">Commission</span>':''}${e.photos?`<span class="badge">${e.photos} photo${e.photos>1?'s':''}</span>`:''}`:''}${b?`<span class="badge warn">${e?'Modifications non validées':'Brouillon en cours'}</span><button class="btn bad sm" style="margin:4px 0 0 4px;vertical-align:middle" onclick="event.stopPropagation();entSupprimerBrouillon('${c.id}')">Supprimer le brouillon</button>`:''}${!e&&!b?'<span class="badge">À faire</span>':''}${e&&!JURY()?`<button class="btn bad sm" style="float:right;margin-top:2px" onclick="event.stopPropagation();entSupprimer('${c.id}')">Supprimer la fiche</button>`:''}</div></div>`}).join('')+(list.length>ENT.lim?`<button class="btn sec" style="width:100%" onclick="ENT.lim+=60;entListe()">Afficher plus</button>`:'');
 }
 function entQueueHTML(){
   const st=!EQ.attente?'':(EQ.busy?'Envoi en cours…':!SBS?'Connectez-vous (Réglages) pour les envoyer.':!navigator.onLine?'Hors ligne : envoi automatique au retour de la connexion.':EQ.err?'Erreur : '+EQ.err:'');
@@ -1445,6 +1445,14 @@ async function juryPull(){
 }
 
 /* --- suppression d'une fiche (comptes complets seulement ; le serveur refuse aux comptes jury) --- */
+/* efface le brouillon d'un candidat sur cet appareil (texte, notes, signatures et photos jointes) ; une fiche déjà validée n'est pas touchée */
+async function entSupprimerBrouillon(id){
+  const c=byId(id);if(!c)return;
+  if(!confirm('Supprimer le brouillon de '+NOM(c)+' '+(c.prenom||'')+' sur cet appareil ?\n\nTout ce qui a été saisi et non validé (texte, notes, signatures, photos jointes) sera effacé. '+(c.entretien?'La fiche déjà validée est conservée.':'Cette action est définitive.')))return;
+  for(const m of Object.keys(ENT_MODELES)){const k='appli_'+entCle(id,m);try{localStorage.removeItem(k)}catch(e){}
+    try{await new Promise(ok=>{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>ok();r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('p','readwrite');t.objectStore('p').delete(k);t.oncomplete=t.onerror=()=>{db.close();ok()}}catch(e){db.close();ok()}}})}catch(e){}}
+  toast('Brouillon supprimé');render();
+}
 async function entSupprimer(id){
   const c=byId(id);if(!c||JURY())return;
   if(!c.entretien){toast('Ce candidat n\'a pas de fiche validée');return}
