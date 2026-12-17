@@ -1089,7 +1089,7 @@ async function sbSync(manual){
     SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
     saveLocal();
   }catch(e){console.error(e);SY.err=e.message||String(e);SY.state=navigator.onLine?'err':'off-line';clearTimeout(SY.timer);SY.timer=setTimeout(()=>sbSync(false),30000)}
-  finally{SY.busy=false;persistSS();cloudStatus();if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
+  finally{SY.busy=false;persistSS();cloudStatus();brouillonPublier().then(()=>brouillonsVerifier()).catch(()=>{});if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
 }
 
 /* ====================== JOURNAL DES MODIFICATIONS ====================== */
@@ -1281,6 +1281,7 @@ async function entCompter(){try{const a=await IDB.all();EQ.local=a.length;EQ.att
 /* --- ouvrir la fiche d'un candidat (plein écran) --- */
 async function entOuvrir(id,modele){
   const c=byId(id);if(!c)return;
+  if(SBS&&navigator.onLine&&(entBrouillon(id,'fe')||entBrouillon(id,'emploi'))){const ctl={annule:false};await Promise.race([brouillonsVerifier([id],ctl).catch(()=>{}),new Promise(r=>setTimeout(()=>{ctl.annule=true;r()},4000))])}
   let loc=null;try{loc=await IDB.get(id)}catch(e){}
   const m=modele||(loc&&loc.modele)||(c.entretien&&c.entretien.modele)||(entBrouillon(id,'emploi')&&!entBrouillon(id,'fe')?'emploi':ENT.modele);
   if(c.entretien&&c.entretien.modele&&c.entretien.modele!==m&&!confirm('Ce candidat a déjà une fiche validée avec l\'autre modèle. Ouvrir quand même ce modèle ?'))return;
@@ -1445,13 +1446,47 @@ async function juryPull(){
 }
 
 /* --- suppression d'une fiche (comptes complets seulement ; le serveur refuse aux comptes jury) --- */
-/* efface le brouillon d'un candidat sur cet appareil (texte, notes, signatures et photos jointes) ; une fiche déjà validée n'est pas touchée */
+/* ====== BROUILLONS : suppression sur tous les appareils ======
+   Un brouillon reste sur l'appareil où il est saisi. Quand on le supprime, un petit fichier « brouillon-efface.json »
+   (heure de la suppression) est déposé dans le dossier du candidat du stockage « fiches ». Chaque appareil connecté lit
+   ce fichier (à la synchronisation, chaque minute sur l'onglet Entretiens, et avant d'ouvrir la fiche) et efface son
+   propre brouillon s'il est plus ancien. Un brouillon modifié après la suppression est gardé. */
+const BE_ATTENTE='admissions-brouillons-a-effacer';
+let BE_VU=0;
+function brouillonEffacerLocal(id,m){const k='appli_'+entCle(id,m);try{localStorage.removeItem(k)}catch(e){}
+  return new Promise(ok=>{try{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>ok();
+    r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('p','readwrite');t.objectStore('p').delete(k);t.oncomplete=t.onerror=()=>{db.close();ok()}}catch(e){db.close();ok()}}}catch(e){ok()}})}
+async function brouillonMarque(id){ /* {le:'heure ISO'} ou null s'il n'y a jamais eu de suppression */
+  try{return await(await sbStockage('authenticated/'+ENT_BUCKET+'/'+id+'/brouillon-efface.json',{cache:'no-store'})).json()}
+  catch(e){if(/serveur 40[04]|not.?found/i.test(e.message))return null;throw e}}
+async function brouillonPublier(){ /* envoie les suppressions faites hors ligne ou pas encore envoyées */
+  let l;try{l=JSON.parse(localStorage.getItem(BE_ATTENTE)||'[]')}catch(e){l=[]}
+  if(!l.length)return true;if(!SBS||!navigator.onLine)return false;
+  const reste=[];let err='';
+  for(const x of l){try{await sbDepot(x.id+'/brouillon-efface.json',new Blob([JSON.stringify({le:x.le,par:SBS.email||''})],{type:'application/json'}))}catch(e){err=e.message;reste.push(x)}}
+  localStorage.setItem(BE_ATTENTE,JSON.stringify(reste));if(err)console.warn('brouillons :',err);return!reste.length}
+async function brouillonsVerifier(ids,ctl){ /* efface sur cet appareil les brouillons supprimés depuis un autre appareil */
+  if(!SBS||!navigator.onLine)return 0;
+  if(!ids){if(Date.now()-BE_VU<55000)return 0;BE_VU=Date.now()}
+  const loc={};Object.keys(localStorage).forEach(k=>{const r=/^appli_(fe|emploi)_(.+)$/.exec(k);if(r&&(!ids||ids.includes(r[2])))(loc[r[2]]=loc[r[2]]||[]).push(r[1])});
+  let n=0;
+  for(const id of Object.keys(loc)){let mk;try{mk=await brouillonMarque(id)}catch(e){continue}
+    if(!mk||!mk.le||(ctl&&ctl.annule))continue;
+    for(const m of loc[id]){let le='';try{le=JSON.parse(localStorage.getItem('appli_'+entCle(id,m))).enregistre||''}catch(e){}
+      if(!le||le<=mk.le){await brouillonEffacerLocal(id,m);n++}}}
+  if(n&&view==='ent'&&!document.getElementById('entOv'))render();
+  return n}
+setInterval(()=>{if(view==='ent'&&!document.getElementById('entOv'))brouillonPublier().then(()=>brouillonsVerifier())},60000);
+window.addEventListener('online',()=>brouillonPublier());
 async function entSupprimerBrouillon(id){
   const c=byId(id);if(!c)return;
-  if(!confirm('Supprimer le brouillon de '+NOM(c)+' '+(c.prenom||'')+' sur cet appareil ?\n\nTout ce qui a été saisi et non validé (texte, notes, signatures, photos jointes) sera effacé. '+(c.entretien?'La fiche déjà validée est conservée.':'Cette action est définitive.')))return;
-  for(const m of Object.keys(ENT_MODELES)){const k='appli_'+entCle(id,m);try{localStorage.removeItem(k)}catch(e){}
-    try{await new Promise(ok=>{const r=indexedDB.open('fiche-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>ok();r.onsuccess=()=>{const db=r.result;try{const t=db.transaction('p','readwrite');t.objectStore('p').delete(k);t.oncomplete=t.onerror=()=>{db.close();ok()}}catch(e){db.close();ok()}}})}catch(e){}}
-  toast('Brouillon supprimé');render();
+  if(!confirm('Supprimer le brouillon de '+NOM(c)+' '+(c.prenom||'')+(SBS?' sur tous les appareils':' sur cet appareil')+' ?\n\nTout ce qui a été saisi et non validé (texte, notes, signatures, photos jointes) sera effacé. '+(c.entretien?'La fiche déjà validée est conservée.':'Cette action est définitive.')))return;
+  for(const m of Object.keys(ENT_MODELES))await brouillonEffacerLocal(id,m);
+  render();
+  if(!SBS){toast('Brouillon supprimé de cet appareil');return}
+  let l;try{l=JSON.parse(localStorage.getItem(BE_ATTENTE)||'[]')}catch(e){l=[]}
+  l=l.filter(x=>x.id!==id);l.push({id,le:new Date().toISOString()});localStorage.setItem(BE_ATTENTE,JSON.stringify(l));
+  toast(await brouillonPublier()?'Brouillon supprimé sur tous les appareils':'Brouillon supprimé ici. Les autres appareils seront prévenus dès le retour de la connexion.',5000);
 }
 async function entSupprimer(id){
   const c=byId(id);if(!c||JURY())return;
