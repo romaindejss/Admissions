@@ -1322,7 +1322,8 @@ async function entValider(){
     const photos=w.photos();
     const r=await entEnregistrer(c,ENT.m,d,photos);
     const pdf=await w.enregistrerPdf(true),pdfOk=!!(pdf&&pdf.blob);
-    if(pdfOk)download(pdf.nom,'application/pdf',pdf.blob);
+    /* téléphone / tablette : pas de téléchargement automatique (Safari ouvrirait son aperçu, qui ajoute un lien « blob:… » au mail) ; la fenêtre de fin propose « Envoyer le PDF… » */
+    if(pdfOk&&!partageMobile(pdf))download(pdf.nom,'application/pdf',pdf.blob);
     if(d.jury)localStorage.setItem('admissions-jury',d.jury);
     w.effacerBrouillon();
     entFermer();
@@ -1347,13 +1348,14 @@ async function entEnregistrer(c,m,d,photos){
 let ENT_PDF=null;
 /* partage natif (iPhone / iPad / Android) : envoie le fichier seul, sans l'adresse « blob:… » que Safari ajoute au mail */
 const pdfFichier=p=>new File([p.blob],p.nom,{type:'application/pdf'});
+const partageMobile=p=>navigator.maxTouchPoints>0&&peutPartager(p);
 function peutPartager(p){try{return!!(navigator.canShare&&navigator.canShare({files:[pdfFichier(p)]}))}catch(e){return false}}
 async function partagerPdf(){if(!ENT_PDF)return;try{await navigator.share({files:[pdfFichier(ENT_PDF)]})}catch(e){if(e.name!=='AbortError'){toast('Partage impossible : le PDF est téléchargé à la place.',4000);download(ENT_PDF.nom,'application/pdf',ENT_PDF.blob)}}}
 function entFin(pdf,comm){ENT_PDF=pdf;
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet"><h3>Fiche validée</h3>
-  ${pdf?`<div>Le PDF a été téléchargé : <b>${esc(pdf.nom)}</b></div><div class="mut" style="margin-top:4px">Vous ne le voyez pas dans les téléchargements ? Touchez le bouton ci-dessous.</div>`:'<div class="banner">Le PDF n\'a pas pu être créé. La fiche est bien enregistrée : rouvrez-la et utilisez « Imprimer ».</div>'}
+  ${pdf&&partageMobile(pdf)?`<div>Le PDF est prêt : <b>${esc(pdf.nom)}</b></div><div class="mut" style="margin-top:4px">Touchez « Envoyer le PDF… » pour l'envoyer par mail ou l'enregistrer dans Fichiers.</div>`:pdf?`<div>Le PDF a été téléchargé : <b>${esc(pdf.nom)}</b></div><div class="mut" style="margin-top:4px">Vous ne le voyez pas dans les téléchargements ? Touchez le bouton ci-dessous.</div>`:'<div class="banner">Le PDF n\'a pas pu être créé. La fiche est bien enregistrée : rouvrez-la et utilisez « Imprimer ».</div>'}
   ${comm?'<div style="margin-top:8px"><span class="badge bad">Note ≤ '+esc(DB.settings.seuil)+' : passe en commission</span></div>':''}
-  <div class="row" style="margin-top:14px">${pdf&&peutPartager(pdf)?'<button class="btn" onclick="partagerPdf()">Envoyer le PDF…</button>':''}${pdf?'<button class="btn sec" onclick="download(ENT_PDF.nom,\'application/pdf\',ENT_PDF.blob)">Télécharger le PDF</button>':''}<button class="btn" onclick="ENT_PDF=null;closeModal();render()">OK</button></div></div></div>`}
+  <div class="row" style="margin-top:14px">${pdf&&peutPartager(pdf)?'<button class="btn" onclick="partagerPdf()">Envoyer le PDF…</button>':''}${pdf&&!partageMobile(pdf)?'<button class="btn sec" onclick="download(ENT_PDF.nom,\'application/pdf\',ENT_PDF.blob)">Télécharger le PDF</button>':''}<button class="btn${pdf&&partageMobile(pdf)?' sec':''}" onclick="ENT_PDF=null;closeModal();render()">OK</button></div></div></div>`}
 function entTelecharger(r){const o=Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}});download(entFichierNom(r,'json'),'application/json',JSON.stringify(o,null,1))}
 async function entToutTelecharger(){const a=await IDB.all();download('fiches-entretien-tablette-'+today()+'.json','application/json',JSON.stringify(a.map(r=>Object.assign({},r.donnees,{photos:r.photos,appli:{candId:r.candId,num:r.num,modele:r.modele,valideLe:r.valideLe,par:r.par}})),null,1));toast(a.length+' fiche(s) téléchargée(s)')}
 async function entPurger(){const a=(await IDB.all()).filter(r=>r.envoye);if(!a.length){toast('Aucune fiche envoyée à effacer');return}
