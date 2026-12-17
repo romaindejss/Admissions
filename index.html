@@ -1089,7 +1089,7 @@ async function sbSync(manual){
     SS.init=true;SY.state='ok';SY.last=Date.now();SY.err='';
     saveLocal();
   }catch(e){console.error(e);SY.err=e.message||String(e);SY.state=navigator.onLine?'err':'off-line';clearTimeout(SY.timer);SY.timer=setTimeout(()=>sbSync(false),30000)}
-  finally{SY.busy=false;persistSS();cloudStatus();brouillonsSync().catch(()=>{});if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
+  finally{SY.busy=false;persistSS();cloudStatus();brouillonsSync().catch(()=>{});rtConnecter();if(!DRAFT&&!document.getElementById('modal').innerHTML)render();if(SY.again){SY.again=false;sbSchedule()}}
 }
 
 /* ====================== JOURNAL DES MODIFICATIONS ====================== */
@@ -1173,7 +1173,7 @@ async function sbLogin(){
   finally{if(btn&&document.body.contains(btn)){btn.disabled=false;btn.textContent='Se connecter'}}
 }
 function sbLogout(){
-  if(!confirm('Se déconnecter ?'))return;
+  if(!confirm('Se déconnecter ?'))return;try{const w=RT.ws;RT.ws=null;clearTimeout(RT.essai);w&&w.close()}catch(e){}
   const wipeLocal=JURY()||confirm('Effacer aussi les données de cet appareil ?\n\nOK = effacer la copie locale (les données restent sur le serveur).\nAnnuler = les garder sur cet appareil.');
   SBS=null;localStorage.removeItem(SBK);SY.state='off';
   if(wipeLocal){DB.cands=[];SS={init:false,map:{},sh:''};saveLocal()}
@@ -1467,10 +1467,11 @@ function brPhotos(cle,val){const lire=val===undefined;
       if(lire)q=st.get(k);else if(val&&val.length)st.put(val,k);else st.delete(k);
       t.oncomplete=()=>{db.close();fin(q&&q.result)};t.onerror=()=>{db.close();fin()}}catch(e){db.close();fin()}}}catch(e){fin()}})}
 /* appelé par la fiche à chaque enregistrement du brouillon : envoi 4 s après la dernière saisie */
-function brouillonChange(cle){const s=brGet(BR_SALES,{});if(!brLocal(cle)&&s[cle]&&s[cle].supprime)return;s[cle]=1;brSet(BR_SALES,s);clearTimeout(BR.timer);BR.timer=setTimeout(()=>brPousser(),4000)}
+function brouillonChange(cle){const s=brGet(BR_SALES,{});if(!brLocal(cle)&&s[cle]&&s[cle].supprime)return;s[cle]=1;brSet(BR_SALES,s);
+  clearTimeout(BR.timer);BR.timer=setTimeout(()=>brPousser(),1200);if(!BR.max)BR.max=setTimeout(()=>brPousser(),2500)}
 function brMarquerSupprime(cle){const s=brGet(BR_SALES,{});s[cle]={supprime:true,le:new Date().toISOString()};brSet(BR_SALES,s);return brPousser()}
 async function brPousser(){
-  clearTimeout(BR.timer);if(!SBS||!navigator.onLine||BR.push)return;BR.push=true;
+  clearTimeout(BR.timer);clearTimeout(BR.max);BR.max=null;if(!SBS||!navigator.onLine)return;if(BR.push){BR.encore=true;return}BR.push=true;const envoyes=[];
   try{const s=brGet(BR_SALES,{});
     for(const cle of Object.keys(s)){const v=s[cle];
       try{
@@ -1480,10 +1481,11 @@ async function brPousser(){
             if(ph.length&&vus[cle+'#p']!==sig){await sbDepot(BR_DIR+'/'+cle+'.photos.json',brJson(ph))}
             await sbDepot(BR_DIR+'/'+cle+'.json',brJson({le:d.enregistre||new Date().toISOString(),par:SBS.email||'',donnees:d,photosSig:sig}));
             const v2=brGet(BR_VUS,{});v2[cle+'#p']=sig;v2[cle]='envoyé';brSet(BR_VUS,v2)}}
+        envoyes.push(cle);
         const s2=brGet(BR_SALES,{});if(JSON.stringify(s2[cle])===JSON.stringify(v)){delete s2[cle];brSet(BR_SALES,s2)}
         BR.err='';
       }catch(e){BR.err=e.message;console.warn('brouillon '+cle+' :',e.message)}}
-  }finally{BR.push=false}
+  }finally{BR.push=false;if(envoyes.length)brDiffuser(envoyes);if(BR.encore){BR.encore=false;setTimeout(()=>brPousser(),50)}}
 }
 /* applique un brouillon venu du serveur s'il est plus récent que celui de l'appareil */
 async function brAppliquer(cle,doc){
@@ -1504,7 +1506,7 @@ async function brListe(){const out=[];
   return out}
 const brFicheOuverte=()=>document.getElementById('entOv')&&ENT.id?entCle(ENT.id,ENT.m):'';
 async function brouillonsSync(force){
-  if(!SBS||!navigator.onLine||BR.busy)return;if(!force&&Date.now()-BR.vu<25000)return;
+  if(!SBS||!navigator.onLine||BR.busy)return;if(!force&&Date.now()-BR.vu<8000)return;
   BR.busy=true;BR.vu=Date.now();let n=0;
   try{
     await brPousser();
@@ -1527,8 +1529,33 @@ async function brouillonsAvantOuverture(id){
   if(!SBS||!navigator.onLine)return;const ctl={fini:false};
   const travail=(async()=>{await brPousser();for(const m of Object.keys(ENT_MODELES)){const cle=entCle(id,m);let doc=null;try{doc=await brLire(cle+'.json')}catch(e){continue}if(ctl.fini)return;try{await brAppliquer(cle,doc)}catch(e){}}})();
   await Promise.race([travail.catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);ctl.fini=true}
-setInterval(()=>{if(view==='ent'&&!document.getElementById('entOv'))brouillonsSync()},30000);
-window.addEventListener('online',()=>brouillonsSync(true));
+setInterval(()=>{if(!document.hidden&&!document.getElementById('entOv'))brouillonsSync()},10000);
+/* 3) temps réel (Supabase Realtime, canal « broadcast ») : un appareil qui envoie un brouillon prévient les autres,
+   qui téléchargent aussitôt ce brouillon. Si le temps réel est indisponible, la vérification toutes les 10 s prend le relais. */
+const RT={ws:null,ref:0,hb:null,ok:false,essai:null,topic:'realtime:admissions-brouillons'};
+function rtEnvoyer(o){if(RT.ws&&RT.ws.readyState===1){o.ref=String(++RT.ref);RT.ws.send(JSON.stringify(o))}}
+async function rtConnecter(){
+  if(!SBS||!navigator.onLine||document.hidden||(RT.ws&&RT.ws.readyState<2))return;
+  let tok;try{tok=await sbToken()}catch(e){return}
+  let ws;try{ws=new WebSocket(SB_URL.replace(/^http/,'ws')+'/realtime/v1/websocket?apikey='+encodeURIComponent(SB_KEY)+'&vsn=1.0.0')}catch(e){return}
+  RT.ws=ws;RT.ok=false;
+  ws.onopen=()=>{rtEnvoyer({topic:RT.topic,event:'phx_join',join_ref:'1',payload:{config:{broadcast:{self:false,ack:false},presence:{key:''},private:false},access_token:tok}});
+    clearInterval(RT.hb);RT.hb=setInterval(()=>{rtEnvoyer({topic:'phoenix',event:'heartbeat',payload:{}});sbToken().then(t=>rtEnvoyer({topic:RT.topic,event:'access_token',join_ref:'1',payload:{access_token:t}})).catch(()=>{})},25000)};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.topic!==RT.topic)return;
+    if(m.event==='phx_reply'&&m.payload&&m.payload.status==='ok'&&!RT.ok){RT.ok=true;brouillonsSync(true)}
+    if(m.event==='broadcast'&&m.payload&&m.payload.event==='maj')brRecevoir((m.payload.payload||{}).cles||[])};
+  ws.onclose=()=>{clearInterval(RT.hb);RT.ok=false;if(RT.ws===ws)RT.ws=null;clearTimeout(RT.essai);RT.essai=setTimeout(rtConnecter,3000)};
+  ws.onerror=()=>{try{ws.close()}catch(x){}};
+}
+function brDiffuser(cles){rtEnvoyer({topic:RT.topic,event:'broadcast',join_ref:'1',payload:{type:'broadcast',event:'maj',payload:{cles}}})}
+async function brRecevoir(cles){let n=0;
+  for(const cle of cles){if(!/^(fe|emploi)_/.test(cle)||cle===brFicheOuverte())continue;
+    try{if(await brAppliquer(cle,await brLire(cle+'.json')))n++}catch(e){}}
+  if(n&&view==='ent'&&!document.getElementById('entOv'))render()}
+setInterval(rtConnecter,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){rtConnecter();brouillonsSync(true)}});
+window.addEventListener('online',()=>{rtConnecter();brouillonsSync(true)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)brPousser()});
 async function entSupprimerBrouillon(id){
   const c=byId(id);if(!c)return;
