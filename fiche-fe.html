@@ -874,6 +874,7 @@ function gris(c){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.heigh
 /* Réglages du poids du PDF */
 const PDF={echelle:1,qualite:0.5,photoPx:1100,photoQualite:0.5,photoGris:true,ficheGris:false};
 async function enregistrerPdf(auto){
+  if(window.arreterDictee)arreterDictee();
   const m=manquants();
   if(m.length){alert('Pour nommer le PDF, il manque :\n– '+m.join('\n– '));return false}
   const t=totaux();
@@ -955,6 +956,70 @@ if(APPLI&&window.parent!==window){
   const val=document.createElement('button');val.type='button';val.className='prim';val.id='btnValider';val.textContent='✓ Valider la fiche';val.title='Télécharge le PDF et la sauvegarde, met la note sur le candidat et envoie la fiche';val.onclick=()=>parent.entValider&&parent.entValider();
   o.prepend(ret);o.append(val);
 }
+</script>
+<!-- ---------- dictée vocale : un micro dans chaque zone d'écriture (jamais imprimé ni dans le PDF) ---------- -->
+<style>
+@media screen{textarea.zone.dicte{padding-right:34px!important}}
+.micro{position:absolute;right:3px;bottom:3px;width:28px;height:28px;border-radius:50%;border:1px solid #9aa6b8;background:#fff;color:#1F3A93;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;z-index:2;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.micro svg{width:15px;height:15px;fill:currentColor;pointer-events:none}
+.micro:hover{background:#EEF3FF}
+.micro.actif{background:#c62828;border-color:#c62828;color:#fff;animation:microPulse 1.2s infinite}
+@keyframes microPulse{0%{box-shadow:0 0 0 0 rgba(198,40,40,.5)}70%{box-shadow:0 0 0 8px rgba(198,40,40,0)}100%{box-shadow:0 0 0 0 rgba(198,40,40,0)}}
+@media print{.micro{display:none!important}}
+</style>
+<script>
+(function(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return; /* navigateur sans dictée (ex. Firefox) : pas de micro, la fiche reste identique */
+  const ICONE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
+  let en=null; /* dictée en cours : {t,b,rec,avant,apres,dit,stop} */
+  /* mots dictés transformés en ponctuation */
+  const ponctuer=s=>s.replace(/\s*\bpoint à la ligne\b\s*/gi,'.\n').replace(/\s*\bà la ligne\b\s*/gi,'\n').replace(/\s*\bvirgule\b/gi,',');
+  function ecrireTexte(provisoire){
+    const t=en.t,av=en.avant;let txt=ponctuer((en.dit+' '+provisoire).replace(/\s+/g,' ').trim());
+    if(!txt){t.value=av+en.apres;return}
+    /* majuscule en début de case ou après un point */
+    if(!av.trim()||/[.!?]\s*$/.test(av))txt=txt.charAt(0).toUpperCase()+txt.slice(1);
+    const sep=av&&!/\s$/.test(av)?' ':'';
+    t.value=av+sep+txt+(en.apres&&!/^\s/.test(en.apres)?' ':'')+en.apres;
+    const p=(av+sep+txt).length;try{t.setSelectionRange(p,p)}catch(e){}
+    t.dispatchEvent(new Event('input',{bubbles:true})); /* agrandit la case + brouillon automatique */
+  }
+  function lancer(){
+    const rec=new SR();rec.lang='fr-FR';rec.continuous=true;rec.interimResults=true;en.rec=rec;
+    rec.onresult=e=>{let prov='';
+      for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)en.dit+=' '+r[0].transcript;else prov+=r[0].transcript}
+      ecrireTexte(prov)};
+    rec.onerror=e=>{
+      if(e.error==='no-speech'||e.error==='aborted')return;
+      const m={'not-allowed':'Le micro est refusé. Autorisez le micro pour ce site dans les réglages du navigateur (ou de l’iPad : Réglages › Safari › Micro).','service-not-allowed':'La dictée n’est pas autorisée sur cet appareil (vérifiez que la dictée est activée dans les réglages).','network':'La dictée a besoin d’une connexion Internet.','audio-capture':'Aucun micro détecté sur cet appareil.'}[e.error];
+      arreter();if(m)alert(m)};
+    rec.onend=()=>{ /* le navigateur coupe après un silence : on relance tant que le micro est rouge */
+      if(en&&en.rec===rec&&!en.stop){en.avant=en.t.value.slice(0,en.t.selectionStart);en.apres=en.t.value.slice(en.t.selectionStart);en.dit='';try{lancer()}catch(x){arreter()}}};
+    rec.start();
+  }
+  function arreter(){if(!en)return;const x=en;en=null;x.stop=true;x.b.classList.remove('actif');x.b.title=x.b.dataset.titre;x.b.setAttribute('aria-pressed','false');try{x.rec&&x.rec.stop()}catch(e){}}
+  function demarrer(t,b){
+    t.focus();const pos=t.selectionStart??t.value.length;
+    en={t,b,avant:t.value.slice(0,pos),apres:t.value.slice(pos),dit:'',stop:false};
+    b.classList.add('actif');b.title='Arrêter la dictée';b.setAttribute('aria-pressed','true');
+    try{lancer()}catch(e){arreter();alert('Impossible de lancer la dictée : '+e.message)}
+  }
+  document.querySelectorAll('textarea.zone').forEach(t=>{
+    const p=t.parentElement;if(getComputedStyle(p).position==='static')p.style.position='relative';
+    const b=document.createElement('button');b.type='button';b.className='micro ecran';b.innerHTML=ICONE;
+    b.dataset.titre=b.title='Dicter (appuyez, parlez, appuyez à nouveau pour arrêter). Dites « virgule » ou « point à la ligne » pour la ponctuation.';
+    b.setAttribute('aria-label','Dicter : '+(t.getAttribute('aria-label')||t.name));b.setAttribute('aria-pressed','false');
+    b.addEventListener('pointerdown',e=>e.preventDefault()); /* garde le curseur dans la case */
+    b.onclick=()=>{const meme=en&&en.t===t;arreter();if(!meme)demarrer(t,b)};
+    t.classList.add('dicte');p.appendChild(b);
+  });
+  /* on coupe le micro si on quitte la fiche, l'imprime ou l'enregistre */
+  window.addEventListener('pagehide',arreter);window.addEventListener('beforeprint',arreter);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)arreter()});
+  ['btnPdf'].forEach(id=>{const x=document.getElementById(id);if(x)x.addEventListener('click',arreter,true)});
+  window.arreterDictee=arreter;
+})();
 </script>
 </body>
 </html>
