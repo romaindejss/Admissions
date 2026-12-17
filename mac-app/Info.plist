@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Admissions</string>
+  <key>CFBundleDisplayName</key><string>Admissions</string>
+  <key>CFBundleIdentifier</key><string>io.github.romaindejss.admissions</string>
+  <key>CFBundleExecutable</key><string>Admissions</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleDevelopmentRegion</key><string>fr</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Service admissions</string>
+  <key>NSMicrophoneUsageDescription</key><string>Admissions utilise le micro pour la dictée vocale des fiches d'entretien.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Admissions transforme la dictée vocale en texte dans les fiches d'entretien.</string>
+  <key>NSCameraUsageDescription</key><string>Admissions peut utiliser la caméra pour photographier les fiches d'entretien.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Admissions enregistre les exports et sauvegardes dans le dossier Téléchargements.</string>
+</dict>
+</plist>
