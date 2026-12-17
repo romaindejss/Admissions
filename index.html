@@ -182,6 +182,16 @@ tr:hover td{background:#f8fafc}
 .ent-ov{position:fixed;inset:0;z-index:60;background:#e7e7e7}
 .ent-ov iframe{border:0;width:100%;height:100%;display:block}
 body.ent-on{overflow:hidden}
+/* la fiche passe sous l'heure / l'encoche de l'iPhone sans être cachée */
+.ent-ov{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);background:#2B2B2B}
+.ent-ov iframe{flex:1 1 0;height:auto;min-height:0}
+/* téléphone : les 8 onglets du bas restent lisibles */
+@media(max-width:480px){
+  nav{width:calc(100% - 12px);padding:4px;bottom:calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1 1 auto;min-width:0;padding:6px 1px 5px;font-size:9.5px;letter-spacing:-.02em;border-radius:12px}
+  nav button .sl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:359px){nav button .sl{display:none}nav button{padding:10px 0}}
 a.btn{text-decoration:none;display:inline-block;text-align:center}
 /* logo */
 .logo,header .logo{background:none!important;border:0!important;padding:0;width:38px;height:38px}

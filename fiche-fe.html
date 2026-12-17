@@ -108,9 +108,100 @@ td.pts{text-align:center;vertical-align:middle;font-size:8pt;font-weight:bold;pa
   tr{break-inside:avoid}
 }
 @media screen and (max-width:820px){
-  .feuille{width:auto;min-height:0;margin:8px;padding:6px}
-  .grille-id{grid-template-columns:1fr 1fr}
-  .entete{grid-template-columns:22mm 1fr 22mm}
+  html:not(.mode-a4) .feuille{width:auto;min-height:0;margin:8px;padding:6px}
+  html:not(.mode-a4) .grille-id{grid-template-columns:1fr 1fr}
+  html:not(.mode-a4) .entete{grid-template-columns:22mm 1fr 22mm}
+}
+
+/* ---------- téléphone : fiche en une colonne, lisible et facile à remplir au doigt.
+   L'impression et le PDF gardent le format A4 : pendant la création du PDF, la classe « mode-a4 » sur <html> coupe ces règles. ---------- */
+@media screen and (max-width:700px){
+html:not(.mode-a4) body{font-size:15px;-webkit-text-size-adjust:100%}
+/* barre d'outils compacte : Retour · titre · Valider, puis les autres boutons, puis l'état */
+html:not(.mode-a4) .outils{gap:6px;padding:6px 8px 7px}
+html:not(.mode-a4) .outils b{order:1;flex:1 1 0;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+html:not(.mode-a4) .outils>button,html:not(.mode-a4) .outils>label.btn{order:3;flex:1 1 auto;padding:9px 8px;font-size:13px;border-radius:8px;text-align:center}
+html:not(.mode-a4) .outils>button:first-child{order:0;flex:0 0 auto}
+html:not(.mode-a4) .outils>.prim{order:2;flex:0 0 auto}
+html:not(.mode-a4) .outils .etat{order:4;flex:1 0 100%;min-width:0;font-size:11px}
+html:not(.mode-a4) .outils::after{content:"";order:2;flex:1 0 100%;height:0;margin-top:-6px}
+html:not(.mode-a4) #fiche{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+/* pages : cartes pleine largeur, sans le pied de page administratif (il reste dans le PDF) */
+html:not(.mode-a4) .feuille{width:auto;min-height:0;margin:8px 6px 10px;padding:14px 12px 16px;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+html:not(.mode-a4) .pied{display:none}
+html:not(.mode-a4) .contenu{padding-top:0!important}
+/* en-tête : les deux logos sur une ligne, le titre dessous */
+html:not(.mode-a4) .entete{grid-template-columns:1fr 1fr;row-gap:12px;margin-top:0;align-items:center}
+html:not(.mode-a4) .entete .logo-g{width:64px;margin:0}
+html:not(.mode-a4) .entete .logo-d{width:88px;margin:0;justify-self:end}
+html:not(.mode-a4) .titre{grid-column:1/-1;grid-row:2;margin:0;padding:8px 10px 10px;font-size:15px}
+html:not(.mode-a4) .titre .ss{font-size:15px;margin-top:6px}
+/* identité */
+html:not(.mode-a4) .ident{margin-top:18px;font-size:15px}
+html:not(.mode-a4) .lbl{font-size:13px}
+html:not(.mode-a4) .ligne{margin-bottom:16px;gap:6px 16px}
+html:not(.mode-a4) .ligne>.case,html:not(.mode-a4) .ligne>.lbl{margin-left:0!important}
+html:not(.mode-a4) .ligne>.lbl{flex:1 0 100%}
+html:not(.mode-a4) .ligne>.lbl:not(:first-child){margin-top:8px}
+html:not(.mode-a4) .trait{font-size:16px!important;min-height:34px;padding:4px 2px}
+html:not(.mode-a4) .ligne>.trait{width:auto!important;flex:1 1 100%}
+html:not(.mode-a4) .cand{flex:1 1 100%;margin-left:0;margin-top:8px;flex-wrap:wrap;gap:6px 10px}
+html:not(.mode-a4) .cand .lbl{flex:1 0 100%}
+html:not(.mode-a4) .cand .trait{width:auto!important;min-width:0!important;flex:1 1 120px!important}
+/* cases à cocher plus grandes */
+html:not(.mode-a4) .case{gap:8px;padding:6px 0;align-items:center}
+html:not(.mode-a4) .case .bx{width:20px;height:20px;top:0;border-radius:3px}
+html:not(.mode-a4) .case input:checked+.bx::after{left:0;top:0;width:18px;line-height:18px;font-size:16px;text-align:center}
+html:not(.mode-a4) .grille-id{grid-template-columns:1fr 1fr;column-gap:10px;row-gap:0;margin-top:0}
+html:not(.mode-a4) .grille-id .lbl{grid-column:1/-1;margin-top:12px}
+html:not(.mode-a4) .grille-id>div:empty{display:none}
+html:not(.mode-a4) .grille-id .cell{align-items:center}
+html:not(.mode-a4) .grille-id .cell .bx{margin-top:0}
+html:not(.mode-a4) .grille-id .cell[style*="span"]{grid-column:1/-1!important}
+/* signatures : s'adaptent à la largeur de l'écran */
+html:not(.mode-a4) .signature-bloc{margin-top:20px}
+html:not(.mode-a4) .sig{max-width:100%}
+html:not(.mode-a4) .sig canvas{max-width:100%;height:auto!important}
+/* page des principes */
+html:not(.mode-a4) .principes{padding:6px 2px 0;font-size:15px;line-height:1.5}
+html:not(.mode-a4) .principes h2{font-size:14px;margin:0 0 12px}
+html:not(.mode-a4) .principes p{margin:0 0 12px}
+html:not(.mode-a4) .principes .fin{margin-top:16px}
+/* tableaux : chaque critère devient une carte (critère, appréciation, points) */
+html:not(.mode-a4) .feuille table,html:not(.mode-a4) .feuille tbody,html:not(.mode-a4) .feuille tr,html:not(.mode-a4) .feuille td{display:block;width:auto!important}
+html:not(.mode-a4) .feuille colgroup,html:not(.mode-a4) .feuille tr:has(>th),html:not(.mode-a4) .feuille td:empty{display:none}
+html:not(.mode-a4) .feuille table{margin-top:16px!important}
+html:not(.mode-a4) .feuille tr{height:auto!important;border:1px solid #000;border-radius:6px;margin-bottom:10px;overflow:hidden;background:#fff}
+html:not(.mode-a4) .feuille td{border:0;padding:8px 10px;font-size:15px!important;text-align:left!important;line-height:1.35!important}
+html:not(.mode-a4) .feuille tr.sect{border:0;border-radius:0;margin:4px 0 8px;background:none}
+html:not(.mode-a4) .feuille tr.sect td{border:1px solid #000;background:var(--gris);font-size:12.5px!important;text-align:center!important;padding:8px}
+html:not(.mode-a4) .reconv td{background:#fff}
+html:not(.mode-a4) .reconv .ent{background:var(--gris2)!important;text-align:center!important;font-size:13px!important}
+html:not(.mode-a4) .reconv .ent i{font-size:12.5px}
+html:not(.mode-a4) .reconv td .case{margin:0 22px 0 0!important}
+html:not(.mode-a4) .reconv td .case+br{display:none}
+html:not(.mode-a4) .crit b{font-size:15px}
+html:not(.mode-a4) .crit span{font-size:14px;color:#333}
+html:not(.mode-a4) .feuille td.app{border-top:1px solid #ccc;padding:0}
+html:not(.mode-a4) .feuille td.app::before{content:"Appréciation du jury";display:block;font:600 11px Arial,sans-serif;color:#666;text-transform:uppercase;letter-spacing:.04em;padding:8px 10px 0}
+html:not(.mode-a4) .zone{font-size:16px;min-height:90px!important;padding:6px 10px 10px}
+html:not(.mode-a4) .question .zone{min-height:200px!important}
+html:not(.mode-a4) .feuille td.pts{display:flex;align-items:center;gap:8px;border-top:1px solid #ccc;background:#f4f4f4;padding:6px 10px;font-size:15px!important}
+html:not(.mode-a4) .feuille td.pts::before{content:"Points";margin-right:auto;font:600 12px Arial,sans-serif;color:#444;text-transform:uppercase;letter-spacing:.04em}
+html:not(.mode-a4) .note{width:84px;height:40px;font-size:18px;border:1.5px solid #8a94a6;border-radius:8px;background:#fff;text-align:center;text-align-last:center}
+html:not(.mode-a4) .feuille td.tot{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center!important;line-height:1.15!important;border-top:1px solid #ccc;padding:10px!important;font-size:14px!important}
+html:not(.mode-a4) .feuille td.tot span{font-size:inherit!important}
+html:not(.mode-a4) .feuille td.tot .v{display:inline;font-size:22px!important}
+html:not(.mode-a4) .feuille td>.sig{margin:8px 10px}
+html:not(.mode-a4) .legende{font-size:13.5px;margin:2px 2px 0;line-height:1.35}
+html:not(.mode-a4) .contenu>div[style*="margin-top"]{margin-top:16px!important}
+html:not(.mode-a4) .encadre-t{font-size:12.5px}
+html:not(.mode-a4) .question{font-size:14.5px;text-align:left}
+/* photos jointes */
+html:not(.mode-a4) .annexe{height:auto;padding:8px}
+html:not(.mode-a4) .annexe img{width:100%;max-height:none}
+/* pendant la création du PDF, la page passe un instant au format A4 : on la masque */
+html.mode-a4 body::after{content:"PDF en cours…";position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#E7E7E7;font:600 16px Arial,sans-serif;color:#333}
 }
 </style>
 </head>
@@ -764,7 +855,9 @@ document.querySelectorAll('.sig').forEach(box=>{
 function ajusterTout(){document.querySelectorAll('textarea.zone').forEach(t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'});ajusterNoms()}
 /* Élargit les champs NOM et Prénom à la taille du texte ; si le bloc ne tient pas sur une ligne entière, réduit la police (11 pt → 6 pt). */
 function largeurTexte(el,txt){const c=largeurTexte.c||(largeurTexte.c=document.createElement('canvas').getContext('2d'));const s=getComputedStyle(el);c.font=s.fontStyle+' '+s.fontWeight+' '+s.fontSize+' '+s.fontFamily;return c.measureText(txt).width}
+const MOBILE=()=>window.matchMedia('(max-width:700px)').matches&&!document.documentElement.classList.contains('mode-a4');
 function ajusterNoms(){
+  if(MOBILE())return; /* téléphone : nom et prénom en pleine largeur, police normale */
   const n=F.elements.nom,p=F.elements.prenom,bloc=document.getElementById('cand');if(!n||!p||!bloc)return;
   const MM=96/25.4,ligne=bloc.parentElement,lbl=bloc.querySelector('.lbl');
   const dispo=ligne.clientWidth-parseFloat(getComputedStyle(bloc).marginLeft)-lbl.offsetWidth-12-2;
@@ -880,7 +973,9 @@ async function enregistrerPdf(auto){
   const t=totaux();
   if(!t.oralComplet&&!auto&&!confirmer('Certains points de l’oral ne sont pas renseignés. Enregistrer quand même ?'))return false;
   const btn=document.getElementById('btnPdf'),lib=btn.textContent;btn.disabled=true;btn.textContent='PDF en cours…';
+  const y=window.scrollY;
   try{
+    document.documentElement.classList.add('mode-a4');
     ajusterTout();
     const {jsPDF}=window.jspdf;let pdf=null;
     const feuilles=[...document.querySelectorAll('#fiche .feuille')],annexes=[...document.querySelectorAll('.annexe')];
@@ -900,7 +995,7 @@ async function enregistrerPdf(auto){
     });
     const nom=nomFichier('pdf');if(auto){etat('PDF prêt : '+nom);return{nom,blob:pdf.output('blob')}}pdf.save(nom);etat('PDF enregistré : '+nom);return true;
   }catch(e){console.error(e);alert('Le PDF n’a pas pu être créé ('+e.message+'). Utilisez « Imprimer » puis « Enregistrer au format PDF ».');return false}
-  finally{btn.disabled=false;btn.textContent=lib}
+  finally{btn.disabled=false;btn.textContent=lib;if(document.documentElement.classList.contains('mode-a4')){document.documentElement.classList.remove('mode-a4');ajusterTout();window.scrollTo(0,y)}}
 }
 function confirmer(m){return window.confirm(m)}
 /* ---------- photos jointes : réduites (1600 px, JPEG 0,7), jamais gardées dans le brouillon ni envoyées ---------- */
@@ -941,8 +1036,8 @@ document.getElementById('ouvrir').addEventListener('change',e=>{
   r.onload=()=>{try{ecrire(JSON.parse(r.result));sauver();etat('Fiche ouverte : '+f.name)}catch(x){alert('Ce fichier n’est pas une fiche enregistrée.')}};
   r.readAsText(f);e.target.value='';
 });
-window.addEventListener('beforeprint',()=>{const n=nomFichier('pdf').replace(/\.pdf$/,'');window._titre=document.title;document.title=n;ajusterTout()});
-window.addEventListener('afterprint',()=>{if(window._titre)document.title=window._titre});
+window.addEventListener('beforeprint',()=>{const n=nomFichier('pdf').replace(/\.pdf$/,'');window._titre=document.title;document.title=n;document.documentElement.classList.add('mode-a4');ajusterTout()});
+window.addEventListener('afterprint',()=>{if(window._titre)document.title=window._titre;document.documentElement.classList.remove('mode-a4');ajusterTout()});
 
 /* ---------- reprise du brouillon ---------- */
 try{const b=localStorage.getItem(CLE);if(b){ecrire(JSON.parse(b));etat('Brouillon repris')}}catch(e){}
